@@ -8,67 +8,96 @@
 <style>
 /* VOICE: one slide, read in thirty seconds.
    IDEA: a round trip: what leaves for the model, what comes back.
-   PICTURE: three boxes, a send row above, a return row below.
-   COLOUR and TYPE: white, ink, sky boxes; orange only for "checked by code". Outfit + Inter.
-   LAYOUT: title, then the figure filling the screen. */
+   PICTURE: three boxes, a send row above, a return row below; all text lives in the figure.
+   COLOUR and TYPE: white, ink, sky boxes; orange only for the code checks. Outfit + Inter.
+   LAYOUT: the figure alone, filling the screen. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef6);--muted:light-dark(#4a5d73,#9fb3c8);
-  --box:light-dark(#e3f2fb,#14476b);--line:light-dark(#4fb3e8,#4fb3e8);--accent:#ff7a1a}
+  --box:light-dark(#e3f2fb,#14476b);--sub:light-dark(#ffffff,#0e2f4a);--line:#4fb3e8;--accent:#ff7a1a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
-main{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
-h1{font-family:Outfit,Inter,sans-serif;font-weight:600;font-size:clamp(30px,4.4vw,52px);line-height:1.05;margin:0 0 12px}
-figure{margin:0}
+main{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,40px) max(3vw,12px)}
 svg{display:block;width:100%;height:auto;color:var(--ink)}
 svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink);font-size:23px}
+svg .title{font-family:Outfit,Inter,sans-serif;font-size:46px}
 svg .bx{fill:var(--box)}
+svg .sub{fill:var(--sub)}
+svg .subac{fill:var(--sub);stroke:var(--accent);stroke-width:3}
 svg .t{font-family:Outfit,Inter,sans-serif;font-size:32px;text-anchor:middle}
 svg .s{fill:var(--muted);font-size:20px;text-anchor:middle}
+svg .n{fill:var(--muted);font-size:20px}
 svg .h{font-weight:600;font-size:25px}
+svg .b{font-weight:600;font-size:21px}
+svg .m{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px}
 svg .acc{fill:var(--accent);font-weight:600}
 svg .ar{fill:none;stroke:var(--line);stroke-width:5}
-figcaption{color:var(--muted);font-size:15px;margin-top:8px}
+svg .sh{fill:var(--box);stroke:currentColor;stroke-width:2.5}
+svg .ed{stroke:currentColor;stroke-width:2.5}
+svg .bk{fill:var(--line)} svg .bk2{fill:var(--accent)}
 </style>
 </head>
 <body>
 <main>
-<h1>What goes to the LLM, and what comes back</h1>
-<figure>
-<svg viewBox="0 0 1200 600" role="img" aria-label="The app sends the model task instructions, a fixed answer format, and your topic, elements and relations. The model returns suggestions in that format; code checks them, and you accept, edit or reject each one.">
+<svg viewBox="0 0 1200 750" role="img" aria-label="What goes to the LLM, and what comes back. The frontend sends the backend your process; the backend sends the model task instructions, a fixed answer format, and your topic, elements and relations. The model draws on the philosophical literature for theories and their sources. Its suggestions come back in that format, the backend's argument checker and other code checks test them, and you accept, edit or reject each one.">
 <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4fb3e8"/></marker></defs>
 
-<text class="h" x="330" y="44">Sent to the model</text>
-<text x="330" y="84">• task instructions and a fixed JSON answer format</text>
-<text x="330" y="118">• your topic, elements and relations</text>
-<text x="330" y="152" fill="currentColor" class="s" style="text-anchor:start">  for a process review: also the step-by-step history</text>
+<text class="title" x="30" y="62">What goes to the LLM, and what comes back</text>
 
-<rect class="bx" x="30" y="200" width="270" height="200" rx="18"/>
-<text class="t" x="165" y="290">Frontend</text>
-<text class="s" x="165" y="326">the process stays</text>
-<text class="s" x="165" y="352">in your browser</text>
+<text class="h" x="300" y="128">Sent to the model</text>
+<text x="300" y="166">• task instructions and a fixed JSON answer format</text>
+<text x="300" y="198">• your topic, elements and relations</text>
+<text class="n" x="300" y="230">for a process review: also the step-by-step history</text>
 
-<rect class="bx" x="465" y="200" width="270" height="200" rx="18"/>
-<text class="t" x="600" y="290">App backend</text>
-<text class="s" x="600" y="326">builds the prompt,</text>
-<text class="s" x="600" y="352">stores nothing</text>
+<!-- Frontend -->
+<rect class="bx" x="30" y="260" width="300" height="280" rx="18"/>
+<text class="t" x="180" y="318">Frontend</text>
+<text class="s" x="180" y="352">the process stays</text>
+<text class="s" x="180" y="378">in your browser</text>
+<rect class="sub" x="50" y="410" width="260" height="106" rx="12"/>
+<line class="ed" x1="133" y1="463" x2="160" y2="463"/>
+<line class="ed" x1="200" y1="463" x2="226" y2="463"/>
+<circle class="sh" cx="115" cy="463" r="18"/>
+<rect class="sh" x="160" y="445" width="40" height="36" rx="10"/>
+<path class="sh" d="M245,441 L267,463 L245,485 L223,463 Z"/>
 
-<rect class="bx" x="900" y="200" width="270" height="200" rx="18"/>
-<text class="t" x="1035" y="290">LLM</text>
-<text class="s" x="1035" y="326">a provider you choose,</text>
-<text class="s" x="1035" y="352">with your own key</text>
+<!-- Backend -->
+<rect class="bx" x="450" y="260" width="300" height="280" rx="18"/>
+<text class="t" x="600" y="318">App backend</text>
+<text class="s" x="600" y="352">builds the prompt,</text>
+<text class="s" x="600" y="378">stores nothing</text>
+<rect class="subac" x="470" y="410" width="260" height="106" rx="12"/>
+<circle cx="506" cy="446" r="18" fill="#ff7a1a"/>
+<path d="M497,446 L504,453 L516,439" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="b" x="534" y="453">Argument checker</text>
+<text class="m" x="490" y="496">P, P→Q ⊢ Q</text>
+<text class="acc" x="626" y="496" style="font-size:18px">valid?</text>
 
-<path class="ar" d="M300,250 H455" marker-end="url(#ah)"/>
-<path class="ar" d="M735,250 H890" marker-end="url(#ah)"/>
-<path class="ar" d="M900,350 H745" marker-end="url(#ah)"/>
-<path class="ar" d="M465,350 H310" marker-end="url(#ah)"/>
+<!-- LLM -->
+<rect class="bx" x="870" y="260" width="300" height="280" rx="18"/>
+<text class="t" x="1020" y="318">LLM</text>
+<text class="s" x="1020" y="352">a provider you choose,</text>
+<text class="s" x="1020" y="378">with your own key</text>
+<rect class="sub" x="890" y="410" width="260" height="106" rx="12"/>
+<rect class="bk" x="906" y="434" width="12" height="60" rx="2"/>
+<rect class="bk2" x="921" y="426" width="12" height="68" rx="2"/>
+<rect class="bk" x="936" y="440" width="12" height="54" rx="2"/>
+<rect class="bk2" x="953" y="438" width="12" height="58" rx="2" transform="rotate(-14 959 494)"/>
+<text class="b" x="984" y="453">Literature</text>
+<text class="n" x="984" y="482" style="font-size:18px">theories and</text>
+<text class="n" x="984" y="504" style="font-size:18px">their sources</text>
 
-<text class="h" x="330" y="462">Comes back</text>
-<text x="330" y="502">• suggestions in that format: judgments, principles,</text>
-<text x="330" y="534">   theories, arguments, relations, a review</text>
-<text x="330" y="570"><tspan class="acc">• checked by code</tspan>, then you accept, edit or reject each</text>
+<!-- arrows -->
+<path class="ar" d="M330,300 H440" marker-end="url(#ah)"/>
+<path class="ar" d="M750,300 H860" marker-end="url(#ah)"/>
+<path class="ar" d="M870,500 H760" marker-end="url(#ah)"/>
+<path class="ar" d="M450,500 H340" marker-end="url(#ah)"/>
+
+<text class="h" x="300" y="598">Comes back</text>
+<text x="300" y="636">• suggestions in that format: judgments, principles,</text>
+<text x="322" y="666">theories, arguments, relations, a review</text>
+<text x="300" y="702"><tspan class="acc">• checked by code</tspan>: format, argument validity, citations</text>
+<text x="322" y="732">then you accept, edit or reject each</text>
 </svg>
-<figcaption>Code checks: the reply must match the format; arguments are tested for logical validity; cited works are looked up in Crossref.</figcaption>
-</figure>
 </main>
 </body>
 </html>
