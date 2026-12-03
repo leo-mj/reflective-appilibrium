@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appilibrium AI architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a clear engineering explainer, read aloud in a five-minute demo.
+   IDEA: a system diagram with a numbered request path the presenter walks.
+   PICTURE: three lanes (browser, backend, outside), ten numbered hops, checks in orange.
+   COLOUR and TYPE: sky band, white, ink; orange only for the non-model checks. Outfit + Inter.
+   LAYOUT: finding in the band, diagram full width, then talk track and feature table. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef6);--muted:light-dark(#4a5d73,#9fb3c8);
+  --band:light-dark(#4fb3e8,#14476b);--bandink:light-dark(#10223a,#eaf6ff);
+  --lane:light-dark(#eef6fb,#10233a);--box:light-dark(#ffffff,#0c1b2d);--line:light-dark(#9fb6c9,#3d5876);
+  --accent:#ff7a1a;--accentbg:light-dark(#fff1e5,#3a2211);--rule:light-dark(#d9e4ee,#22384f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--band);color:var(--bandink)}
+h1,h2{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,48px);max-width:24ch}
+h2{font-size:26px;margin-bottom:16px}
+header p{margin:14px 0 0;max-width:68ch;font-size:17px}
+figure{margin:0}
+.scroll{overflow-x:auto}
+.scroll svg{display:block;min-width:900px;width:100%;height:auto;color:var(--ink)}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:80ch}
+svg .ln{fill:var(--lane)} svg .bx{fill:var(--box);stroke:var(--line);stroke-width:1.2}
+svg .ac{fill:var(--accentbg);stroke:var(--accent);stroke-width:2}
+svg .dsh{fill:var(--box);stroke:var(--line);stroke-width:1.4;stroke-dasharray:6 5}
+svg .pill{fill:var(--lane);stroke:var(--line)}
+svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink);font-size:12.5px}
+svg .lt{font-family:Outfit,Inter,sans-serif;font-size:18px}
+svg .t{font-weight:600;font-size:14px} svg .mu{fill:var(--muted)}
+svg .m{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+svg .at{font-weight:600;fill:var(--accent)}
+svg .ar{fill:none;stroke:currentColor;stroke-width:1.6}
+svg .ard{fill:none;stroke:currentColor;stroke-width:1.6;stroke-dasharray:6 5}
+svg .n circle{fill:var(--ink)} svg .n text{fill:var(--bg);font-weight:600;font-size:12px;text-anchor:middle;dominant-baseline:central}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(24px,4vw,56px)}
+ol{margin:0;padding:0;list-style:none}
+ol li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--rule)}
+ol li b{font-variant-numeric:tabular-nums;white-space:nowrap}
+ol li span.h{color:var(--muted);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-top:1px solid var(--rule)}
+th{font-weight:600;border-top:0}
+td code,li code{font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+td.ck{color:light-dark(#b44d00,#ffa35c)}
+.src{color:var(--muted);font-size:14px}
+.src code{font-size:13px}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>The model proposes, checks that are not a model test it, and the reader decides</h1>
+  <p>How Reflective Appilibrium's AI features work, from the browser through the FastAPI backend to the LLM provider and back. Follow the numbers for a five-minute walkthrough.</p>
+</div></header>
+
+<section class="band"><div class="wrap">
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1240 796" role="img" aria-label="Architecture: the React app sends the RE state and the visitor's own key to a stateless FastAPI backend, which builds a prompt, calls any LLM provider, runs non-model checks (schema, argument checker, Crossref), and returns suggestion cards that rethon scores and the reader accepts, edits or dismisses.">
+<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+</defs>
+
+<!-- lanes -->
+<rect class="ln" x="16" y="16" width="388" height="748" rx="14"/>
+<rect class="ln" x="436" y="16" width="468" height="748" rx="14"/>
+<rect class="ln" x="936" y="16" width="288" height="748" rx="14"/>
+<text class="lt" x="36" y="48">Browser · React app</text>
+<text class="lt" x="456" y="48">Backend · FastAPI, stateless</text>
+<text class="lt" x="956" y="48">Outside</text>
+
+<!-- Browser lane -->
+<rect class="bx" x="36" y="66" width="348" height="270" rx="10"/>
+<text class="t" x="56" y="90">Workflow loop: one iteration = one round</text>
+<g>
+  <rect class="pill" x="56" y="102" width="230" height="32" rx="16"/><text x="72" y="123">Elicit judgments</text>
+  <rect class="pill" x="56" y="142" width="230" height="32" rx="16"/><text x="72" y="163">Suggest principles</text>
+  <rect class="pill" x="56" y="182" width="230" height="32" rx="16"/><text x="72" y="203">Suggest background theories</text>
+  <rect class="pill" x="56" y="222" width="230" height="32" rx="16"/><text x="72" y="243">Detect arguments</text>
+  <rect class="pill" x="56" y="262" width="230" height="32" rx="16"/><text x="72" y="283">Suggest relations</text>
+  <path class="ar" d="M286,278 H312 V118 H290" marker-end="url(#ah)"/>
+</g>
+<text class="mu" x="56" y="320">every 5th loop: process review</text>
+
+<rect class="bx" x="36" y="352" width="348" height="96" rx="10"/>
+<text class="t" x="56" y="376">On demand</text>
+<text x="56" y="400">Ask about a suggestion (multi-turn Q&amp;A)</text>
+<text x="56" y="420">Merge: pairs making the same claim</text>
+<text x="56" y="440">Process review, which accumulates</text>
+
+<rect class="bx" x="36" y="470" width="348" height="120" rx="10"/>
+<text class="t" x="56" y="494">Suggestion card</text>
+<rect class="pill" x="56" y="506" width="96" height="30" rx="6"/><text x="104" y="526" text-anchor="middle">Accept</text>
+<rect class="pill" x="162" y="506" width="96" height="30" rx="6"/><text x="210" y="526" text-anchor="middle">Edit</text>
+<rect class="pill" x="268" y="506" width="96" height="30" rx="6"/><text x="316" y="526" text-anchor="middle">Reject</text>
+<text class="mu" x="56" y="558">coherence Δ · check verdict</text>
+<text class="mu" x="56" y="578">citation status · model named</text>
+
+<rect class="bx" x="36" y="616" width="348" height="132" rx="10"/>
+<text class="t" x="56" y="640">RE state: this browser only</text>
+<text x="56" y="664">localStorage autosave · Markdown export</text>
+<text x="56" y="686">each change = one step + one log entry</text>
+<text x="56" y="708">origin: user | model | model+user</text>
+<text x="56" y="730">API key: sessionStorage, tab lifetime</text>
+
+<!-- Backend lane -->
+<rect class="bx" x="456" y="66" width="428" height="58" rx="10"/>
+<text class="t" x="476" y="90">Gate</text>
+<text x="476" y="112">access token · rate limit · provider allowlist</text>
+
+<rect class="bx" x="456" y="144" width="428" height="196" rx="10"/>
+<text class="t" x="476" y="168">LLM routes under /api/</text>
+<text class="m" x="476" y="194">judgments/elicit</text><text class="m" x="680" y="194">relations/suggest</text>
+<text class="m" x="476" y="218">principles/suggest</text><text class="m" x="680" y="218">review/analyze</text>
+<text class="m" x="476" y="242">theories/suggest</text><text class="m" x="680" y="242">merge/pairs</text>
+<text class="m" x="476" y="266">arguments/detect</text><text class="m" x="680" y="266">conversations</text>
+<text x="476" y="298">prompt built from the state + a JSON schema</text>
+<text class="mu" x="476" y="320">keeps nothing between requests, writes no disk</text>
+
+<rect class="bx" x="456" y="360" width="428" height="70" rx="10"/>
+<text class="t" x="476" y="384">LLMService</text>
+<text x="476" y="408">Anthropic SDK, or any OpenAI-compatible API</text>
+
+<rect class="ac" x="456" y="450" width="428" height="150" rx="10"/>
+<text class="t at" x="476" y="474">Checks that are not a model</text>
+<text x="476" y="500">Schema: reply must parse; unknown types refused</text>
+<text x="476" y="524">Argument checker: validity, circularity (tags)</text>
+<text x="476" y="548">Crossref: matched / not_found / unchecked</text>
+<text x="476" y="572">Merge filter: drops ineligible pairs</text>
+
+<rect class="bx" x="456" y="620" width="428" height="128" rx="10"/>
+<text class="t" x="476" y="644">rethon worker pool: computational RE, no LLM</text>
+<text x="476" y="668">quick_score: coherence Δ for each card</text>
+<text x="476" y="690">simulate / step: where equilibrium would go</text>
+<text x="476" y="712">score per step for History playback</text>
+<text class="mu" x="476" y="734">separate processes; server never imports rethon</text>
+
+<!-- Outside lane -->
+<rect class="bx" x="956" y="66" width="248" height="110" rx="10"/>
+<text class="t" x="976" y="90">Public demo build</text>
+<text x="976" y="114">no backend, no requests</text>
+<text x="976" y="136">sample suggestions in each tab</text>
+<text class="mu" x="976" y="158">state files swap between builds</text>
+
+<rect class="bx" x="956" y="196" width="248" height="140" rx="10"/>
+<text class="t" x="976" y="220">Privacy posture</text>
+<text x="976" y="244">nothing stored on a server</text>
+<text x="976" y="266">logs never quote content</text>
+<text x="976" y="288">no visitor addresses kept</text>
+<text class="mu" x="976" y="314">state sent, used, forgotten</text>
+
+<rect class="bx" x="956" y="360" width="248" height="110" rx="10"/>
+<text class="t" x="976" y="384">LLM provider</text>
+<text x="976" y="408">Anthropic · OpenAI · Mistral</text>
+<text x="976" y="430">Ollama · vLLM (local)</text>
+<text class="mu" x="976" y="454">visitor's key; .env only locally</text>
+
+<rect class="bx" x="956" y="500" width="248" height="70" rx="10"/>
+<text class="t" x="976" y="524">Crossref API</text>
+<text x="976" y="548">does the cited work exist?</text>
+
+<rect class="dsh" x="956" y="620" width="248" height="128" rx="10"/>
+<text class="t" x="976" y="644">Any chat LLM, out of band</text>
+<text x="976" y="668">Import from text:</text>
+<text x="976" y="690">copy prompt → paste Argdown</text>
+<text x="976" y="712">the app calls no model</text>
+<text class="mu" x="976" y="734">works in the demo build</text>
+
+<!-- arrows -->
+<path class="ar" d="M384,95 H452" marker-end="url(#ah)"/>
+<path class="ar" d="M384,400 H404 V95"/>
+<path class="ar" d="M670,124 V140" marker-end="url(#ah)"/>
+<path class="ar" d="M670,340 V356" marker-end="url(#ah)"/>
+<path class="ar" d="M884,385 H952" marker-end="url(#ah)"/>
+<path class="ar" d="M956,415 H888" marker-end="url(#ah)"/>
+<text x="920" y="378" text-anchor="middle" class="mu">prompt</text>
+<text x="920" y="433" text-anchor="middle" class="mu">JSON</text>
+<path class="ar" d="M670,430 V446" marker-end="url(#ah)"/>
+<path class="ar" d="M888,535 H952" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<path class="ar" d="M456,525 H388" marker-end="url(#ah)"/>
+<path class="ar" d="M388,560 H420 V668 H452" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<path class="ar" d="M210,590 V612" marker-end="url(#ah)"/>
+<path class="ard" d="M210,748 V780 H1080 V752" marker-end="url(#ah)"/>
+
+<!-- numbers -->
+<g class="n"><circle cx="420" cy="95" r="11"/><text x="420" y="95">1</text></g>
+<g class="n"><circle cx="694" cy="132" r="11"/><text x="694" y="132">2</text></g>
+<g class="n"><circle cx="694" cy="348" r="11"/><text x="694" y="348">3</text></g>
+<g class="n"><circle cx="920" cy="400" r="11"/><text x="920" y="400">4</text></g>
+<g class="n"><circle cx="694" cy="438" r="11"/><text x="694" y="438">5</text></g>
+<g class="n"><circle cx="920" cy="535" r="11"/><text x="920" y="535">6</text></g>
+<g class="n"><circle cx="420" cy="525" r="11"/><text x="420" y="525">7</text></g>
+<g class="n"><circle cx="420" cy="614" r="11"/><text x="420" y="614">8</text></g>
+<g class="n"><circle cx="234" cy="601" r="11"/><text x="234" y="601">9</text></g>
+<g class="n"><circle cx="660" cy="780" r="11"/><text x="660" y="780">10</text></g>
+</svg>
+</div>
+<figcaption>Every AI feature follows hops 1–9: the state and the visitor's key go to a backend that keeps nothing, the model's JSON is tested by code before it reaches a card, and only the reader's Accept, Edit or Reject changes the process. Hop 10 is the one AI path the app does not make itself. On a phone, scroll the diagram sideways.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+  <h2>Talk track, five minutes</h2>
+  <ol>
+    <li><b>0:00</b><div>Wide RE in one screen: judgments, principles, background theories, and the relations between them. Two builds from one codebase; the public demo uses sample suggestions.</div></li>
+    <li><b>0:45 · 1–4</b><div>One request: a tab sends the state with the visitor's own key in headers. The gate checks token, rate and provider; the route builds a prompt and a JSON schema; one service talks to Anthropic or any OpenAI-compatible model, local ones included.</div></li>
+    <li><b>2:00 · 5–6</b><div>The reply is tested by code, not by another model. The argument checker tests propositional validity and circularity and labels failures instead of hiding them. Crossref only confirms a cited work exists, never that it says what is claimed.</div></li>
+    <li><b>3:15 · 7–9</b><div>Each card shows rethon's coherence change if accepted. Accept or Edit is one step in the log, tagged with who wrote it (<code>model</code>, or <code>model+user</code> after an edit). Reject is recorded too: the suggestion stays in the state, marked rejected, so the record shows what was turned down.</div></li>
+    <li><b>4:15 · 10</b><div>Import from text: the reader takes a prompt to any chat LLM and pastes back an Argdown map. Close on the review series every fifth loop, and on the privacy posture: nothing is stored on a server.</div></li>
+  </ol>
+</div>
+<div>
+  <h2>The AI features, and what checks each</h2>
+  <table class="stack">
+    <thead><tr><th>Feature</th><th>Route</th><th>Model returns</th><th>Checked by code</th></tr></thead>
+    <tbody>
+      <tr><td>Elicit judgments</td><td><code>judgments/elicit</code></td><td>questions and thought experiments with candidate judgments</td><td class="ck">schema</td></tr>
+      <tr><td>Suggest principles</td><td><code>principles/suggest</code></td><td>principles</td><td class="ck">schema; coherence Δ on the card</td></tr>
+      <tr><td>Suggest theories</td><td><code>theories/suggest</code></td><td>theories, with optional bibliographic fields</td><td class="ck">Crossref, three states; APA formatted in the app</td></tr>
+      <tr><td>Detect arguments</td><td><code>arguments/detect</code></td><td>premises, conclusion, logical forms</td><td class="ck">propositional checker; failures tagged, not dropped</td></tr>
+      <tr><td>Suggest relations</td><td><code>relations/suggest</code></td><td>typed links between elements</td><td class="ck">schema; relation type must be a known one</td></tr>
+      <tr><td>Ask about a suggestion</td><td><code>conversations</code></td><td>answers</td><td class="ck">caps on turns and length</td></tr>
+      <tr><td>Merge elements</td><td><code>merge/pairs</code></td><td>pairs making the same claim</td><td class="ck">drops pairs of unlike type or shared process</td></tr>
+      <tr><td>Process review</td><td><code>review/analyze</code></td><td>headline, arc, surprises, missed, method</td><td class="ck">none; kept as a reading, takes no step</td></tr>
+      <tr><td>Import from text</td><td>none</td><td>Argdown map, from any chat LLM</td><td class="ck">Argdown parser; withdrawn and rejected tags ignored; origin set to LLM</td></tr>
+    </tbody>
+  </table>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap src">
+  Drawn from the repository at commit <code>f2d7906</code>: <code>backend/main.py</code> (gate, routers), <code>backend/dependencies.py</code> (<code>get_llm_service</code>, BYOK headers), <code>backend/services/llm.py</code>, <code>backend/services/argument_checker.py</code>, <code>backend/services/crossref.py</code>, <code>app/src/utils/openaiClient.js</code>, <code>app/src/utils/llmKey.js</code>, <code>app/src/utils/workflowUtils.js</code>, <code>app/src/utils/simulateRethonClient.js</code>, and the project's <code>CLAUDE.md</code>.
+</div></section>
+</body>
+</html>
