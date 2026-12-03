@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the LLM sees</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: one slide, read in thirty seconds.
+   IDEA: a round trip: what leaves for the model, what comes back.
+   PICTURE: three boxes, a send row above, a return row below.
+   COLOUR and TYPE: white, ink, sky boxes; orange only for "checked by code". Outfit + Inter.
+   LAYOUT: title, then the figure filling the screen. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eef6);--muted:light-dark(#4a5d73,#9fb3c8);
+  --box:light-dark(#e3f2fb,#14476b);--line:light-dark(#4fb3e8,#4fb3e8);--accent:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-family:Outfit,Inter,sans-serif;font-weight:600;font-size:clamp(30px,4.4vw,52px);line-height:1.05;margin:0 0 12px}
+figure{margin:0}
+svg{display:block;width:100%;height:auto;color:var(--ink)}
+svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink);font-size:23px}
+svg .bx{fill:var(--box)}
+svg .t{font-family:Outfit,Inter,sans-serif;font-size:32px;text-anchor:middle}
+svg .s{fill:var(--muted);font-size:20px;text-anchor:middle}
+svg .h{font-weight:600;font-size:25px}
+svg .acc{fill:var(--accent);font-weight:600}
+svg .ar{fill:none;stroke:var(--line);stroke-width:5}
+figcaption{color:var(--muted);font-size:15px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>What goes to the LLM, and what comes back</h1>
+<figure>
+<svg viewBox="0 0 1200 600" role="img" aria-label="The app sends the model task instructions, a fixed answer format, and your topic, elements and relations. The model returns suggestions in that format; code checks them, and you accept, edit or reject each one.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4fb3e8"/></marker></defs>
+
+<text class="h" x="330" y="44">Sent to the model</text>
+<text x="330" y="84">• task instructions and a fixed JSON answer format</text>
+<text x="330" y="118">• your topic, elements and relations</text>
+<text x="330" y="152" fill="currentColor" class="s" style="text-anchor:start">  for a process review: also the step-by-step history</text>
+
+<rect class="bx" x="30" y="200" width="270" height="200" rx="18"/>
+<text class="t" x="165" y="290">You</text>
+<text class="s" x="165" y="326">the process stays</text>
+<text class="s" x="165" y="352">in your browser</text>
+
+<rect class="bx" x="465" y="200" width="270" height="200" rx="18"/>
+<text class="t" x="600" y="290">App backend</text>
+<text class="s" x="600" y="326">builds the prompt,</text>
+<text class="s" x="600" y="352">stores nothing</text>
+
+<rect class="bx" x="900" y="200" width="270" height="200" rx="18"/>
+<text class="t" x="1035" y="290">LLM</text>
+<text class="s" x="1035" y="326">a provider you choose,</text>
+<text class="s" x="1035" y="352">with your own key</text>
+
+<path class="ar" d="M300,250 H455" marker-end="url(#ah)"/>
+<path class="ar" d="M735,250 H890" marker-end="url(#ah)"/>
+<path class="ar" d="M900,350 H745" marker-end="url(#ah)"/>
+<path class="ar" d="M465,350 H310" marker-end="url(#ah)"/>
+
+<text class="h" x="330" y="462">Comes back</text>
+<text x="330" y="502">• suggestions in that format: judgments, principles,</text>
+<text x="330" y="534">   theories, arguments, relations, a review</text>
+<text x="330" y="570"><tspan class="acc">• checked by code</tspan>, then you accept, edit or reject each</text>
+</svg>
+<figcaption>Code checks: the reply must match the format; arguments are tested for logical validity; cited works are looked up in Crossref.</figcaption>
+</figure>
+</main>
+</body>
+</html>
