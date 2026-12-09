@@ -22,6 +22,22 @@ export const btn = (active) => ({
   color: active ? C.text : C.dim,
 });
 
+/**
+ * Centres a header dialog in the window by layout: the box is placed on whole
+ * pixels whatever its size. `top: 50%` with `translate(-50%, -50%)` put any box
+ * of odd height (or width) on a half pixel, and a transform is not snapped, so
+ * every line of text in it was drawn blurred — and the settings modal, whose
+ * status message changes its height, went sharp and blurred as it was used.
+ * `ModalShell` centres by flexbox for the same reason, and `NodeTooltip` dropped
+ * its translate for it too. Spread first, so a dialog's own `maxHeight` holds.
+ */
+export const centredDialog = {
+  position: "fixed",
+  inset: 0,
+  margin: "auto",
+  height: "fit-content",
+};
+
 /** Shared icon span style used in both header menu layouts. */
 export const menuIconStyle = {
   display: "inline-flex",

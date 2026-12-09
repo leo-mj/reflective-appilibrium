@@ -29,7 +29,7 @@
 import { C } from "../../constants/colors.js";
 import { BACKEND_ENABLED } from "../../config.js";
 import { useBackendCapabilities } from "../../hooks/useBackendCapabilities.js";
-import { btn } from "./appHeaderStyles.js";
+import { btn, centredDialog } from "./appHeaderStyles.js";
 import { useDialog } from "../../hooks/useDialog.js";
 
 const BROWSER =
@@ -105,10 +105,7 @@ export function PrivacyModal({ open, onClose, returnFocusTo }) {
         {...dialogProps}
         aria-labelledby="privacy-title"
         style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
+          ...centredDialog,
           zIndex: 200,
           background: C.panel,
           border: `1px solid ${C.border}`,

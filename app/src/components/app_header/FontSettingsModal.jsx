@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { C } from "../../constants/colors.js";
-import { btn } from "./appHeaderStyles.js";
+import { btn, centredDialog } from "./appHeaderStyles.js";
 import { useDialog } from "../../hooks/useDialog.js";
 
 const FONTS = [
@@ -49,10 +49,7 @@ export function FontSettingsModal({ open, onClose, returnFocusTo }) {
         {...dialogProps}
         aria-labelledby={titleId}
         style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
+          ...centredDialog,
           zIndex: 200,
           background: C.panel,
           border: `1px solid ${C.border}`,

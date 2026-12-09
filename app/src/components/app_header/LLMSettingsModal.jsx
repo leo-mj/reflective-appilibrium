@@ -16,7 +16,7 @@ import {
 } from "../../constants/llmProviders.js";
 import { useBackendCapabilities } from "../../hooks/useBackendCapabilities.js";
 import { BYOK_ENABLED, BACKEND_URL } from "../../config.js";
-import { btn } from "./appHeaderStyles.js";
+import { btn, centredDialog } from "./appHeaderStyles.js";
 import {
   getSessionUsage,
   clearSessionUsage,
@@ -237,10 +237,15 @@ export function LLMSettingsModal({ open, onClose, returnFocusTo }) {
   }
 
   function handleSave() {
+    // No key typed, none held in this tab, and the backend holds one for this
+    // provider: requests go without `x-api-key` and the backend uses its own.
+    // Recorded so the rest of the app counts it as a key (`holdsKey`).
+    const serverKey = !effectiveApiKey && serverKeyUrls.has(provider.baseUrl);
     sessionStorage.setItem(
       "llmSettings",
       JSON.stringify({
         apiKey: effectiveApiKey,
+        ...(serverKey && { serverKey: true }),
         baseUrl: provider.baseUrl,
         model,
       }),
@@ -293,10 +298,7 @@ export function LLMSettingsModal({ open, onClose, returnFocusTo }) {
         {...dialogProps}
         aria-labelledby={titleId}
         style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
+          ...centredDialog,
           maxWidth: "calc(100vw - 32px)",
           zIndex: 201,
           background: C.panel,

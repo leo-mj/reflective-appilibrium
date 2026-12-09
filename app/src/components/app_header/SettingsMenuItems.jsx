@@ -17,7 +17,7 @@
 import { C } from "../../constants/colors.js";
 import { useTheme } from "../../hooks/useTheme.js";
 import { BACKEND_ENABLED, BYOK_ENABLED } from "../../config.js";
-import { useLLMSettings } from "../../utils/llmKey.js";
+import { useLLMSettings, holdsKey } from "../../utils/llmKey.js";
 import {
   menuIconStyle,
   menuDividerStyle,
@@ -74,7 +74,7 @@ export function SettingsMenuItems({
   // the model in the menu is a display question, and llmKey.js does not know
   // which build it is in.
   const settings = useLLMSettings();
-  const llmSaved = BYOK_ENABLED && settings?.apiKey ? settings : null;
+  const llmSaved = BYOK_ENABLED && holdsKey(settings) ? settings : null;
 
   /** A row that does its job and takes the menu away with it. */
   const leaving = (fn) => () => {

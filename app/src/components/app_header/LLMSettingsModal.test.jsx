@@ -25,7 +25,7 @@ vi.mock("../../hooks/useBackendCapabilities.js", () => ({
 }));
 
 import { LLMSettingsModal } from "./LLMSettingsModal.jsx";
-import { useLLMSettings } from "../../utils/llmKey.js";
+import { useLLMSettings, hasLLMKey } from "../../utils/llmKey.js";
 import { getLLMHeaders } from "../../utils/openaiClient.js";
 import { tooltipText } from "../tooltipTestUtils.js";
 
@@ -370,6 +370,36 @@ describe("a key saved here reaches the rest of the app", () => {
     await testAndSave("gpt-4o-mini");
     await waitFor(() => expect(getLLMHeaders()["x-api-key"]).toBe("sk-live"));
     expect(getLLMHeaders()["x-model"]).toBe("gpt-4o-mini");
+  });
+
+  // A local backend with LLM_API_KEYS in its .env: no key is typed, and the
+  // save still has to read as a key everywhere, while sending none.
+  it("counts a key the server holds, and sends none of its own", async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve(
+            String(url).includes("/api/llm/test")
+              ? { model: "the-tested-model" }
+              : { base_urls: ["https://api.openai.com/v1"], models: [] },
+          ),
+      }),
+    );
+    render(<LLMSettingsModal open onClose={() => {}} />);
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("· Key saved"),
+    );
+    fireEvent.change(document.querySelector("input[list]"), {
+      target: { value: "gpt-4o-mini" },
+    });
+    fireEvent.click(button("Test connection"));
+    await waitFor(() => expect(button("Save").disabled).toBe(false));
+    fireEvent.click(button("Save"));
+
+    expect(hasLLMKey()).toBe(true);
+    expect(getLLMHeaders()["x-api-key"]).toBeUndefined();
+    expect(getLLMHeaders()["x-base-url"]).toBe("https://api.openai.com/v1");
   });
 
   it("tells a subscriber the key is gone when it is cleared", async () => {

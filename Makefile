@@ -28,8 +28,11 @@ icons:
 	sips -z 180 180 /tmp/re-icon-full.png --out app/public/apple-touch-icon.png
 	sips -z 32 32 /tmp/re-icon-small.png --out app/public/favicon.png
 
+# The venv is excluded from --reload, whose own exclusions match file names
+# only: a fresh install, or macOS touching every file in it, restarts the server
+# in a loop. The path has to be absolute, as the paths it is compared with are.
 start:
-	uvicorn backend.main:app --reload & echo $$! > $(PID_FILE)
+	uvicorn backend.main:app --reload --reload-exclude "$(CURDIR)/backend/.venv" & echo $$! > $(PID_FILE)
 
 stop:
 	@if [ -f $(PID_FILE) ]; then \

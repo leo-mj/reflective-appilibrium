@@ -64,10 +64,12 @@ export function NavBar({
                 }${item.count != null ? `, ${item.count}` : ""}`}
                 aria-current={isActive ? "true" : undefined}
                 style={{
-                  minHeight: 36,
+                  // 26px clears WCAG 2.5.8's 24px target; the pills are wide-only,
+                  // so this is a pointer's target, not a finger's.
+                  minHeight: 26,
                   boxSizing: "border-box",
-                  padding: "4px 8px",
-                  borderRadius: 10,
+                  padding: "2px 8px",
+                  borderRadius: 8,
                   fontSize: 11,
                   cursor: "pointer",
                   border: `1px solid ${isActive ? C.text : C.border}`,
@@ -92,20 +94,36 @@ export function NavBar({
         // screen reader reads it.
         aria-label="Search elements and relations"
         style={{
-          minHeight: 36,
           boxSizing: "border-box",
-          padding: "4px 7px",
-          borderRadius: 10,
-          fontSize: 16,
+          // The native search field draws a tinted line of its own above the
+          // box, which showed once the box was made shorter than its default.
+          appearance: "none",
+          WebkitAppearance: "none",
           border: `1px solid ${search ? C.text : C.border}`,
           background: "transparent",
           color: C.text,
           // No `outline: "none"`: that left a keyboard reader no sign of having
           // arrived in the box, the border changing only once text was typed.
-          minWidth: 70,
           ...(isWide
-            ? { marginLeft: "auto", width: "30%" }
-            : { width: "100%" }),
+            ? {
+                // Pill height, and it takes what is left of the pills' last row
+                // rather than a share of the bar — at a fixed 30% it wrapped onto
+                // a row of its own.
+                minHeight: 26,
+                padding: "2px 7px",
+                borderRadius: 8,
+                fontSize: 12,
+                flex: "1 1 90px",
+                minWidth: 90,
+              }
+            : {
+                // 16px on a phone, below which iOS zooms the page on focus.
+                minHeight: 36,
+                padding: "4px 7px",
+                borderRadius: 10,
+                fontSize: 16,
+                width: "100%",
+              }),
         }}
       />
     </div>

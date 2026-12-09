@@ -13,6 +13,7 @@ build/
 
 # IDE
 .vscode/
+.claude/settings.local.json
 .idea/
 *.swp
 *.swo
@@ -31,3 +32,8 @@ RELEASING.md
 # Logs
 *.log
 npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

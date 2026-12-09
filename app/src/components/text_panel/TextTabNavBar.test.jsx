@@ -42,9 +42,11 @@ describe("when wide", () => {
     ]);
   });
 
-  it("leaves room for them beside the search", () => {
+  it("lets the search fill what the pills leave of their row", () => {
     const { container } = renderBar({ isWide: true });
-    expect(searchBox(container).style.width).toBe("30%");
+    const box = searchBox(container);
+    expect(box.style.flex).toBe("1 1 90px");
+    expect(box.style.width).toBe("");
   });
 });
 
