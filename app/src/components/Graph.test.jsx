@@ -109,6 +109,7 @@ function Harness({
   onEditGroupRequest = () => {},
   search = "",
   onShowInText = null,
+  onReviseText = null,
 }) {
   const [selected, setSelected] = useState(null);
   const [selectedRel, setSelectedRel] = useState(null);
@@ -149,6 +150,7 @@ function Harness({
       onEditGroupRequest={onEditGroupRequest}
       search={search}
       onShowInText={onShowInText}
+      onReviseText={onReviseText}
     />
   );
 }
@@ -415,7 +417,9 @@ describe("clicking a node pins its tooltip", () => {
     document.body.querySelector('[data-card="element"]') ?? undefined;
   /** The card's action buttons, by name: they are icons. */
   const actions = () =>
-    [...card().querySelectorAll('[role="group"] button')].map((b) =>
+    // The card is a group itself; the actions are the group inside it.
+    [...card().querySelectorAll('[role="group"] [role="group"] button')].map(
+      (b) =>
       b.getAttribute("aria-label"),
     );
   afterEach(() => setCardDetails(true));
@@ -455,6 +459,50 @@ describe("clicking a node pins its tooltip", () => {
     const { svg } = setup();
     clickNode(svg, "J1");
     expect(card().textContent).toContain("J1.");
+  });
+
+  // The panel's click-to-reword, on the pinned card; the card stays open on
+  // the element it was rewording.
+  it("rewords the statement in place, and stays open", () => {
+    const onReviseText = vi.fn();
+    const { svg } = setup({ onReviseText });
+    clickNode(svg, "J1");
+    fireEvent.click(card().querySelector(".card-statement"));
+    const field = card().querySelector("textarea");
+    fireEvent.change(field, { target: { value: "J1, reworded." } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onReviseText).toHaveBeenCalledWith("J1", "J1, reworded.");
+    expect(card()).toBeDefined();
+  });
+
+  /** The fixed slot the pinned card stands in. */
+  const slot = () => card().closest('div[style*="position: fixed"]');
+  const grip = () => document.body.querySelector("[data-card-grip]");
+
+  it("is dragged by its grip, and keeps its place for the next node", () => {
+    const { svg } = setup();
+    clickNode(svg, "J1");
+    // jsdom lays nothing out: the card's box starts at the origin.
+    fireEvent.pointerDown(grip(), { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(grip(), { clientX: 110, clientY: 70, pointerId: 1 });
+    fireEvent.pointerUp(grip(), { pointerId: 1 });
+    expect(slot().style.left).toBe("100px");
+    expect(slot().style.top).toBe("60px");
+    // Let go and pin another: it opens where the last one was left.
+    clickNode(svg, "J1");
+    clickNode(svg, "P1");
+    expect(slot().style.left).toBe("100px");
+    expect(slot().style.top).toBe("60px");
+  });
+
+  it("moves by arrow keys, and goes back to its node on a double-click", () => {
+    const { svg } = setup();
+    clickNode(svg, "J1");
+    const before = slot().style.left;
+    fireEvent.keyDown(grip(), { key: "ArrowRight", shiftKey: true });
+    expect(slot().style.left).toBe("64px");
+    fireEvent.doubleClick(grip());
+    expect(slot().style.left).toBe(before);
   });
 
   it("offers reinstate instead for an element out of play", () => {

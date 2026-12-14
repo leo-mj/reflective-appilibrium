@@ -8,6 +8,7 @@ import { useState } from "react";
 import {
   ELEMENT_EDIT_FIELDS,
   rewordElement,
+  reviseElement,
   nextElementId,
   makeDiff,
   editChanges,
@@ -78,15 +79,21 @@ export function useElementActions({
       oldEl;
     // Revising a withdrawn element brings it back, so record that too rather
     // than silently dropping the withdrawal as the legacy fields did.
+    const textChanged = formData.text !== oldEl.text;
+    // A previous wording only where the wording changed (`reviseElement`):
+    // confidence alone is a revision, but replaced no wording.
     const history = [
       ...historyOf(oldEl),
       ...(isWithdrawnNow(oldEl) ? [{ round: newRound, type: "reinstated" }] : []),
-      { round: newRound, type: "revised", previousText: oldEl.text },
+      {
+        round: newRound,
+        type: "revised",
+        ...(textChanged && { previousText: oldEl.text }),
+      },
     ];
     // If the text actually changed and the user didn't touch the Origin
     // field themselves, mark an LLM-authored origin as also user-edited
     // rather than silently keeping "llm" for text the user rewrote.
-    const textChanged = formData.text !== oldEl.text;
     const originTouchedByUser = formData.origin !== oldEl.origin;
     const origin =
       textChanged && !originTouchedByUser
@@ -97,7 +104,7 @@ export function useElementActions({
       ...formData,
       origin,
       status: "revised",
-      previousText: oldEl.text,
+      ...(textChanged && { previousText: oldEl.text }),
       revisedRound: newRound,
       history,
     };
@@ -129,10 +136,19 @@ export function useElementActions({
    * revisedRound, and a user-edited origin — so a rewording reached this way is
    * indistinguishable in the history from one made in the editor.
    *
+   * The text panel uses it too, for a statement reworded by clicking into it:
+   * one step, one log entry, one undo, as a rewording in the dialog is.
+   *
    * @param {string} elementId
    * @param {string} newText
+   * @param {string} [finding] - The log entry's wording, which says where the
+   *   rewording was made.
    */
-  const handleReviseElementText = (elementId, newText) => {
+  const handleReviseElementText = (
+    elementId,
+    newText,
+    finding = `${elementId} was reworded by the user while accepting an argument.`,
+  ) => {
     const oldEl = state.elements.find((e) => e.id === elementId);
     if (!oldEl || newText === oldEl.text) return;
     const newRound = state.round + 1;
@@ -146,9 +162,44 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId} was reworded by the user while accepting an argument.`,
+          finding,
           "Changes applied",
           editChanges(elementId, makeDiff(["text"], oldEl, { text: newText })),
+        ),
+      ],
+    }));
+  };
+
+  /**
+   * Sets an element's confidence from its card: one step, one log entry, one
+   * undo. **A revision**, as in the Revise dialog: the element is held
+   * otherwise than it was, so it is marked revised, with a `revised` event —
+   * one without a previous wording, since none was replaced
+   * (`reviseElement`). A withdrawn element is reinstated, as by any revision.
+   *
+   * @param {string} elementId
+   * @param {number} confidence
+   */
+  const handleSetConfidence = (elementId, confidence) => {
+    const oldEl = state.elements.find((e) => e.id === elementId);
+    if (!oldEl || oldEl.confidence === confidence) return;
+    const newRound = state.round + 1;
+    mutate((prev) => ({
+      ...prev,
+      round: newRound,
+      elements: prev.elements.map((e) =>
+        e.id === elementId ? reviseElement(e, { confidence }, newRound) : e,
+      ),
+      log: [
+        ...prev.log,
+        makeLogEntry(
+          newRound,
+          `${elementId}'s confidence was changed by the user.`,
+          "Changes applied",
+          editChanges(
+            elementId,
+            makeDiff(["confidence"], oldEl, { confidence }),
+          ),
         ),
       ],
     }));
@@ -355,6 +406,7 @@ export function useElementActions({
     handleEditRequest,
     handleEditSave,
     handleReviseElementText,
+    handleSetConfidence,
     handleWithdrawRequest,
     handleWithdrawConfirm,
     handleReinstateElement,

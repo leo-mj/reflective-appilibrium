@@ -242,12 +242,16 @@ body {
 
 /* A text card's actions (.card-actions, inside .text-card).
 
-   Shown on the card being worked on — under the pointer, selected
-   ([data-selected]), or holding the keyboard's focus — and faded out on the
-   rest, so a list of cards reads as a list of claims rather than a column of
-   identical buttons. Faded rather than removed: they keep their column, so
-   nothing moves when they appear, and they stay in the tab order, which is
-   what lets :focus-within bring them back.
+   Shown under the pointer, which is what they are pressed with, and faded
+   out on the rest, so a list of cards reads as a list of claims rather than
+   a column of identical buttons. Not on a card just for being selected or
+   having the keyboard's focus: a reader going down the list by keyboard
+   rewords with Enter, and does not need the icons drawn on every card they
+   pass. They stay in the Tab order of the card the keyboard is on, so a
+   reader can still Tab to them, and `.card-actions:focus-within` brings them
+   back as Tab lands on one. Faded rather than removed, so nothing moves when
+   they appear. The graph's pinned card ([data-card-alone]) shows them
+   always: it is opened to act on one element, and is no list.
 
    A screen without hover shows them always: a finger has nothing to reveal
    them with but a tap, and a tap is already a press. */
@@ -256,8 +260,8 @@ body {
   transition: opacity 0.12s ease;
 }
 .text-card:hover .card-actions,
-.text-card:focus-within .card-actions,
-.text-card[data-selected] .card-actions {
+.text-card .card-actions:focus-within,
+.text-card[data-card-alone] .card-actions {
   opacity: 1;
 }
 @media (hover: none) {
@@ -267,6 +271,68 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .text-card .card-actions {
+    transition: none;
+  }
+}
+
+/* A statement that can be reworded by clicking into it (`Statement` in
+   TextTabCards.jsx): a text cursor, and the line under the pointer tinted the
+   way a field is, so the click reads as going into the wording. While it is
+   being edited the actions stand aside — they cover the end of the first line,
+   which is where the caret often is. */
+.card-statement[data-editable] {
+  cursor: text;
+  border-radius: 4px;
+  transition: background 0.12s ease;
+}
+.card-statement[data-editable]:hover {
+  background: color-mix(in srgb, var(--c-border) 45%, transparent);
+}
+.text-card[data-editing] .card-actions {
+  visibility: hidden;
+}
+/* "Add an explanation", where there is none: only on the card under the
+   pointer or selected, as the actions are. Taken out of the layout rather
+   than faded, so a card without an explanation is no taller than before —
+   the card grows by the line while it is hovered. Not on the card the
+   keyboard is on: the arrows would grow and shrink every card they passed,
+   and Enter opens the field without it. Always shown where there is no
+   hover, as the actions are, or a finger could never reach it. */
+.text-card:not(:hover):not([data-selected]) .card-statement[data-empty] {
+  display: none;
+}
+
+/* The card the keyboard is on (`cardFocus.js`) is marked as a selected card
+   is: a ring standing 2px off its badge — on a relation or argument card,
+   off the row's select button — in that button's own colour
+   (`--select-ring`, set where it is drawn). One look for "this card": the
+   focus needs a mark of its own only while the arrows are on a card other
+   than the selected one, and the selected one is told apart there by its
+   place, heading the list with its details open. An outline takes no room,
+   so nothing on the card moves.
+
+   A frame round the card could not be fitted to the element card's type
+   bar, which runs from the card's top edge to the rule while a frame needs
+   room above the badge; and a tint read as selected text.
+
+   `!important` because the row's select button sets its outline inline.
+
+   Only for the keyboard: a click into a card focuses it too, and needs no
+   mark to say where it landed. */
+.text-card:focus {
+  outline: none;
+}
+.text-card:focus-visible [data-card-select] {
+  outline: 2px solid var(--select-ring, var(--c-text)) !important;
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .text-card .card-statement[data-empty] {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-statement[data-editable] {
     transition: none;
   }
 }

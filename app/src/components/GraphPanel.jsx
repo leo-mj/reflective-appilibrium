@@ -141,6 +141,9 @@ export function GraphPanel({
   onSelectRel,
   onAddElement,
   onReviseElementText,
+  // The pinned card's in-place edits, each one step with its notice.
+  onReviseCardText = null,
+  onSetConfidence = null,
   onAddRelation,
   onAddNewArgument,
   onDeleteRelationsByArgId,
@@ -339,6 +342,8 @@ export function GraphPanel({
               search={search}
               weights={weights}
               onShowInText={onShowInText}
+              onReviseText={onReviseCardText}
+              onSetConfidence={onSetConfidence}
             />
           )}
           {/* Over the empty canvas, centred, and taking no pointer but its own:

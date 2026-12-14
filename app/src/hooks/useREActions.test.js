@@ -427,6 +427,19 @@ describe("handleEditSave", () => {
     expect(el.revisedRound).toBe(2);
   });
 
+  it("revises on confidence alone, recording no previous wording", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleEditRequest("J1"));
+    act(() => {
+      result.current.handleEditSave({ text: "Original text", confidence: 0.33, type: "judgment", origin: "user" });
+    });
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("revised");
+    expect(el.revisedRound).toBe(2);
+    expect(el.previousText).toBeUndefined();
+    expect(el.history.at(-1)).toEqual({ round: 2, type: "revised" });
+  });
+
   it("strips withdrawnRound and reason from the revised element", () => {
     const elWithWithdrawn = makeEl({ withdrawnRound: 1, reason: "old reason" });
     const { result } = renderHook(() => useREActions(baseState({ elements: [elWithWithdrawn] })));
@@ -576,6 +589,26 @@ describe("handleReviseElementText", () => {
     const p1 = result.current.state.elements[1];
     expect(p1.text).toBe("Original text");
     expect(p1.status).toBe("active");
+  });
+
+  // The text panel's click-to-reword: one step, logged as made there, and
+  // undone in one.
+  it("logs the wording it is given, as one undoable step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() =>
+      result.current.handleReviseElementText(
+        "J1",
+        "Reworded text",
+        "J1 was reworded by the user in the text panel.",
+      ),
+    );
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0].findings).toBe(
+      "J1 was reworded by the user in the text panel.",
+    );
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].text).toBe("Original text");
+    expect(result.current.state.round).toBe(1);
   });
 });
 
@@ -2119,5 +2152,120 @@ describe("pin actions", () => {
       J1: { x: 1, y: 1 },
       J2: { x: 1, y: 2 },
     });
+  });
+});
+
+// ─── In-place edits from the cards ────────────────────────────────────────────
+
+describe("handleSetConfidence", () => {
+  it("sets it as one logged, undoable step, revising the element", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.confidence).toBe(0.33);
+    // A revision, as in the dialog — but no wording was replaced.
+    expect(el.status).toBe("revised");
+    expect(el.revisedRound).toBe(2);
+    expect(el.previousText).toBeUndefined();
+    expect(el.history).toEqual([{ round: 2, type: "revised" }]);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0].changes).toContain("confidence: 1 → 0.33");
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].confidence).toBe(1.0);
+    expect(result.current.state.elements[0].status).toBe("active");
+  });
+
+  it("keeps the wording an earlier rewording replaced", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleReviseElementText("J1", "Reworded"));
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.previousText).toBe("Original text");
+    expect(el.history.map((ev) => ev.previousText)).toEqual([
+      "Original text",
+      undefined,
+    ]);
+  });
+
+  it("reinstates a withdrawn element, as any revision does", () => {
+    const { result } = renderHook(() =>
+      useREActions(
+        baseState({
+          elements: [
+            makeEl({
+              status: "withdrawn",
+              history: [{ round: 1, type: "withdrawn", reason: "" }],
+            }),
+          ],
+        }),
+      ),
+    );
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("revised");
+    expect(el.history.slice(1)).toEqual([
+      { round: 2, type: "reinstated" },
+      { round: 2, type: "revised" },
+    ]);
+  });
+
+  it("records nothing for the confidence it already has", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleSetConfidence("J1", 1.0));
+    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.log).toHaveLength(0);
+  });
+});
+
+describe("handleReviseExplanation", () => {
+  it("revises the relation as the dialog would, logged as made in the panel", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    const rel = result.current.state.relations[0];
+    act(() => result.current.handleReviseExplanation(rel, "Because of X."));
+    const r = result.current.state.relations[0];
+    expect(r.explanation).toBe("Because of X.");
+    expect(r.status).toBe("revised");
+    expect(r.history.at(-1)).toMatchObject({
+      type: "revised",
+      previousText: "J1 supports P1",
+    });
+    expect(result.current.state.log[0].findings).toMatch(/explanation reworded .* text panel/);
+  });
+
+  it("rewords every premise of a joint argument together", () => {
+    const premise = (from) =>
+      makeRel({
+        from,
+        to: "J9",
+        type: "jointly_entails",
+        argumentId: "A1",
+        explanation: "Old.",
+      });
+    const { result } = renderHook(() =>
+      useREActions(baseState({ relations: [premise("P1"), premise("P2")] })),
+    );
+    act(() =>
+      result.current.handleReviseExplanation(
+        result.current.state.relations[0],
+        "New.",
+      ),
+    );
+    expect(result.current.state.relations.map((r) => r.explanation)).toEqual([
+      "New.",
+      "New.",
+    ]);
+    expect(result.current.state.round).toBe(2);
+  });
+
+  it("records nothing for an unchanged explanation", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() =>
+      result.current.handleReviseExplanation(
+        result.current.state.relations[0],
+        "J1 supports P1",
+      ),
+    );
+    expect(result.current.state.round).toBe(1);
   });
 });

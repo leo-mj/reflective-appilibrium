@@ -118,7 +118,9 @@ function foldHistory(item, round) {
         break;
       case "revised":
         revised = true;
-        previousText = ev[WORDING];
+        // A revision that left the wording alone — confidence, say — has no
+        // previous wording, and the one before it is still the one replaced.
+        if (ev[WORDING] !== undefined) previousText = ev[WORDING];
         if (status === "active") status = "revised";
         break;
     }
@@ -519,20 +521,64 @@ export const ARGUMENT_RELATION_TYPES = new Set([
  * @returns {REElement}
  */
 export function rewordElement(el, text, step) {
+  return reviseElement(el, { text, origin: withUserEdit(el.origin) }, step);
+}
+
+/**
+ * An element revised at `step`: `fields` applied, the status `revised`, the
+ * step recorded, and a `revised` event — whatever was changed. A change of
+ * confidence is a revision as a rewording is: the element is held otherwise
+ * than it was.
+ *
+ * Only a change of wording records a previous wording, on the event and on
+ * the element. One that leaves it alone keeps the element's last previous
+ * wording, still the one it replaced, rather than putting up the current
+ * wording as though it were an old one.
+ *
+ * A withdrawn element is reinstated first, as {@link rewordElement} says.
+ *
+ * @param {REElement} el
+ * @param {Partial<REElement>} fields
+ * @param {number} step
+ * @returns {REElement}
+ */
+export function reviseElement(el, fields, step) {
+  const reworded = fields.text !== undefined && fields.text !== el.text;
   return {
     ...el,
-    text,
-    origin: withUserEdit(el.origin),
+    ...fields,
     status: "revised",
-    previousText: el.text,
+    ...(reworded && { previousText: el.text }),
     revisedRound: step,
     history: withEvent(
       isWithdrawnNow(el)
         ? { ...el, history: withEvent(el, { round: step, type: "reinstated" }) }
         : el,
-      { round: step, type: "revised", previousText: el.text },
+      {
+        round: step,
+        type: "revised",
+        ...(reworded && { previousText: el.text }),
+      },
     ),
   };
+}
+
+/**
+ * The step of the last revision, up to `round`, that changed the item's
+ * wording — which is what its previous wording is dated by. Later revisions
+ * may have changed something else.
+ *
+ * @param {REElement|RERelation} item
+ * @param {number} [round]
+ * @returns {number|undefined}
+ */
+export function lastRewordingRound(item, round = Infinity) {
+  let at;
+  for (const ev of historyOf(item)) {
+    if (ev.round > round) break;
+    if (ev.type === "revised" && ev[WORDING] !== undefined) at = ev.round;
+  }
+  return at;
 }
 
 /**

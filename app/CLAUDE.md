@@ -352,12 +352,16 @@ top-right corner, then a rule and the stats under the statement.
   one request while both are on screen, one slot so a coarse key cannot hand
   back an older state's numbers. It closes once any of its actions is used. A
   hover still shows the short summary: a glance, not a selection.
-- **They show on the card being worked on**: under the pointer, holding the
-  focus, or selected (`.text-card` with `data-selected`, `.card-actions`, in
-  `index.css`), and always where there is no hover. Faded with `opacity`
-  rather than removed, so nothing moves when they appear and the keyboard
-  still reaches them — which is what `:focus-within` needs to bring them back.
-  The wrapper is what fades, soft edge and all.
+- **They show under the pointer** (`.card-actions` in `index.css`), which is
+  what they are pressed with. They also show always where there is no hover,
+  and always on the graph's pinned card (`data-card-alone`), which is opened
+  to act on one element. **They do not show for being selected or holding
+  the keyboard's focus.** A keyboard reader rewords with Enter, and icons
+  drawn on every card the arrows pass are clutter. They are still reached by
+  Tab from the card the keyboard is on, and show as Tab lands on one
+  (`.card-actions:focus-within`). Faded with `opacity` rather than removed,
+  so nothing moves when they appear. The wrapper is what fades, soft edge
+  and all.
 - **The list's scrollbar is on the left**, by `direction: rtl` on the scroll
   box and `ltr` on a wrapper just inside it — a browser puts the scrollbar on
   the side text starts from, and there is no other way to move it. Not a bidi
@@ -377,6 +381,68 @@ top-right corner, then a rule and the stats under the statement.
   "J7 ∧ P6 → jointly entail → J10", premises sorted: a row a premise, each
   "J7 jointly entails J10", read as claims each premise makes alone, which a
   joint step is exactly not.
+- **A click into the statement rewords it in place** (`Statement` in
+  `TextTabCards.jsx`), the caret where the click landed (`offsetAtPoint`,
+  counted over the whole wording, a search's marks included; at the end where
+  the browser cannot say). Enter or leaving the field saves, Escape keeps the
+  wording, Shift+Enter is a new line. A save is one step, one log entry ("J3
+  was reworded by the user in the text panel.", or "on the graph's element
+  card") and one undo, through `handleReviseElementText` — the same
+  bookkeeping as the Revise dialog. An unchanged or emptied field records
+  nothing. A click that ends a text selection does not open it, so text can
+  still be copied. The card's actions hide while it is open, since they cover
+  the end of its first line. The pinned card does it too, and stays open after.
+  **Not on the History tab**, whose panel shows a past step: `onReviseText` is
+  null there. From the keyboard, Enter on the card opens the same field (see
+  "The keyboard"); Revise is still the way to origin. **A rewording re-runs nothing**: rethon never reads wording, and the
+  withdrawal scores' key (`withdrawalKeyOf`) is exactly what the scoring
+  reads — elements by id, type and stance (active and revised being one
+  stance), the held theory's confidence order, argument links whatever their
+  status — so a revision asks for nothing unless it reinstates. A simulation
+  result's key (`simulationInputKey`) still tells `active` from `revised`, so
+  the first rewording of an active element marks a result stale.
+- **Explanations are reworded the same way** (`EditableText`, which the
+  statement uses too): a relation's, and an argument's for every premise at
+  once, through `handleReviseExplanation` — the Revise dialog's bookkeeping
+  (`reviseRelation`). Unlike a statement an explanation may be emptied, and
+  one with none offers "Add an explanation" where it can be edited — on the
+  card under the pointer or selected only (`[data-empty]` in `index.css`),
+  taken out of the layout otherwise, and always shown where there is no hover.
+  On every card without one it was a line of clutter down the list.
+- **Confidence is set from the card**: a click on its value opens the three
+  presets (`ConfidenceField`), and picking one is a step
+  (`handleSetConfidence`). **A revision, here as in the Revise dialog**: the
+  element is held otherwise than it was. It is marked revised and reinstated
+  if it was withdrawn, as any revision is (`reviseElement` in `stateUtils`).
+  **Only a change of wording records a previous wording**, on the history
+  event and on the element. A revision of confidence alone records none, in
+  either place, and the element keeps the wording an earlier rewording
+  replaced. The card dates that wording by the step that replaced it
+  (`lastRewordingRound`), and names a later revision in its Status field.
+  The dialog used to record the current wording as "previous" on a
+  confidence-only edit, so older files can carry two identical wordings. The
+  card and the node tooltip show none that reads as the current one. History
+  playback does not project confidence back (`asOfRound`), so a past step
+  shows today's confidence.
+- **A change made in place leaves a notice with an Undo** (`UndoNotice`, held
+  in `REState`): rewording, confidence and explanations from a card, and
+  withdrawing or reinstating an element, relation or argument. It belongs to
+  the step it made (`notice.step`) and goes at any other — a later change, an
+  undo, an edit that changed nothing — so its Undo can only take back the
+  change it names. It stands across the top of the workspace, clear of the add
+  bar, for eight seconds, held while the pointer or focus is on it. Its button
+  is named "Undo: J1 reworded", the header's being "Undo"; e2e finds the
+  header's with `exact: true`.
+- **The withdrawal scores say when they are out of date**: the hook keeps the
+  last answer while a new one loads (`updating` from `useWithdrawalDeltas`),
+  and the card's "If withdrawn" reads "· updating…" over faded bars until it
+  arrives. A failed request ends it as an answer does.
+- **The pinned card is dragged by the strip across its top** (`MoveGrip` in
+  `NodeTooltip.jsx`), not by its body, where a click rewords and a drag
+  selects text. Arrow keys move it (Shift for four times as far), a
+  double-click sends it back to its node, and it is held inside the window.
+  `Graph` keeps the place (`cardPlace`) for every node pinned after, until sent
+  back: a card moved out of the way is one the reader wants out of the way.
 - **A stat is a caption over a value** (`StatField`), not a bordered chip. A
   chip has to carry its own name inside it — "Confidence: Moderate" — which
   spends the width twice and leaves a row of pills that all look alike to be
@@ -758,9 +824,79 @@ nothing on the canvas takes the focus. Everything they offer is in the text
 panel — every statement whole, every relation with its explanation — so that
 panel has to work without a mouse, and `e2e/a11y.spec.js` ("the text panel can
 be worked by keyboard alone") walks it: search, fold a section, select a
-relation and an element, open Revise, Tab, Escape.
+relation and an element, walk the cards, open Revise, Tab, Escape.
 
-What that walk found, and what fixed it:
+**The cards are one list** (`text_panel/cardFocus.js`): one Tab stop, the
+arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
+Home/End from card to card. On a card, **Enter** (or F2) opens its statement —
+an argument's or relation's explanation — for rewording, and Enter or Escape
+there hands the focus back to the card. **Space selects**. A card's own
+controls are tabbed to from that card only. Each card had been four or five
+Tab stops, and the thirtieth over a hundred presses away.
+
+- **An arrow opens a folded section it reaches**, rather than skipping what
+  that section holds. ↓ from the last judgment, with Principles folded,
+  unfolds Principles and goes to its first card. ↑ goes to a section's last
+  card. Each card section in `SectionListing` carries `data-card-section`, and
+  `data-folded` when it is folded over at least one card. An empty section is
+  passed over, there being nothing to open it for. `foldedOnTheWay` finds the
+  nearest such section between the card and the next one, and `onUnfold`,
+  from `TextTab`, opens it. The focus goes in on the render that opening
+  brings and on no later one.
+- **Enter edits without selecting.** Selection cannot follow the focus, as it
+  does in most listboxes: selecting rebuilds the panel around the selection
+  and reorders it, so walking with the arrows would reshuffle the list under
+  the reader. So Space is a separate choice.
+- **The focus survives the rebuild.** Selecting unmounts whatever had the
+  focus, a badge pressed with Enter included, and the focus used to drop to
+  the page. Now `keep(key)` notes the card's `data-card-key` before the
+  rebuild, and the list puts the focus back on that card after it, wherever
+  the card has gone. It does so only if the focus was dropped: a reader who
+  has moved on keeps the focus where they put it.
+- **A click that selects a card hands it the focus** (`cardClick`): a click
+  on its badge, or on a relation's or argument's row (`data-card-row`). So
+  Enter rewords it next, as after Space. Left on the badge, the focus made
+  Enter press the badge again, which took the selection away. A card focused
+  from a pointer shows no keyboard mark, because `:focus-visible` follows the
+  last input.
+- **The Tab order is set on the DOM**, after every render: `applyRovingFocus`
+  sets each card's `tabindex` and parks every control in a non-stop card at
+  -1. A control's own `tabindex` is kept in `data-roving-tabindex` meanwhile.
+  So a control added to a card later is covered without knowing about any of
+  this. The spec's "every interactive control is reachable by keyboard" leaves
+  out what is inside a card for that reason, and checks instead that every
+  card is in the list with exactly one stop.
+- **The focus is marked on the badge, and nothing on the card moves**
+  (`.text-card:focus-visible [data-card-select]` in `index.css`). It is a 2px
+  ring standing 3px off the card's one select button: the badge on an
+  element card, the row's select button on a relation or argument card. The
+  ring is in that button's own colour (`--select-ring`, set where the button
+  is drawn). An outline takes no room. **Selection is the same ring**: the
+  selected badge's ring used to be a 2px shadow tight to it, in its own
+  border colour, which read as a slightly larger badge. One look serves
+  both. The focus needs a mark of its own only while the arrows are on a
+  card other than the selected one, and there the selected card is told
+  apart by its place, heading the list with its details open. That also
+  makes a card selected with Space look the same as one selected by a click.
+- **Three marks on the whole card were tried and dropped.** A browser outline
+  drew a square black box across the rule and the type bar, in a list made
+  of rows rather than boxes. A rounded ring in the card's colour needs room
+  above the badge, which sits on the card's top edge, while the type bar
+  runs from that edge to the rule. So the ring and the bar never lined up:
+  either a second left edge beside the bar, or a bar that grew and shrank
+  from card to card. A tint read as text selected for copying. The user
+  chose the badge, on the condition that nothing on the card moves.
+- **"Add an explanation" does not appear on the focused card**, only under
+  the pointer or on the selected card. It adds a line, so the arrows would
+  grow and shrink every card they passed, and Enter opens the field
+  without it.
+- **The mark is for the keyboard only**: a click into a card focuses it as
+  well, and needs no mark.
+- **The graph's pinned card is not in a list.** It is the same `ElementCard`,
+  but it is outside the panel, so it takes no focus itself and its controls
+  are tabbed to as before.
+
+What the first walk found, and what fixed it:
 
 - **A section folds by a button** (`SectionHeader`, `aria-expanded`), beside
   its "+" rather than around it. It was the header's click, on a div.

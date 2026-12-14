@@ -5,7 +5,14 @@
  * @module components/TextTabCards
  */
 
-import { Fragment, useContext } from "react";
+import {
+  Fragment,
+  useContext,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { C } from "../../constants/colors.js";
 import {
   CARD_STYLE,
@@ -21,15 +28,25 @@ import {
 import {
   sortElementIds,
   statusTag,
+  lastRewordingRound,
   stepLabel,
 } from "../../utils/stateUtils.js";
 import { groupOfElement } from "../../utils/groupUtils.js";
 import { processesOf, processesOfElement } from "../../utils/mergeStates.js";
-import { confidenceLabel } from "../../utils/confidenceLabel.js";
+import {
+  CONFIDENCE_PRESETS,
+  confidenceLabel,
+} from "../../utils/confidenceLabel.js";
 import { SCORE_MEASURES } from "../../constants/scoreMeasures.js";
 import { withdrawalScale as scaleOf } from "../../utils/withdrawalScale.js";
 import { Ctx } from "./TextTabContext.js";
 import { useCardDetails } from "./cardDetails.js";
+import {
+  cardClick,
+  cardKey,
+  cardKeyDown,
+  useCardFocusList,
+} from "./cardFocus.js";
 import { Citation, CITATION_CAVEAT } from "../Citation.jsx";
 import { Tooltip } from "../Tooltip.jsx";
 import {
@@ -56,6 +73,342 @@ export {
   CoherenceGroup,
 } from "./TextTabPrimitives.jsx";
 
+// ─── Statement ────────────────────────────────────────────────────────────────
+
+/**
+ * How many characters into `box`'s text the point `(x, y)` falls, or null
+ * where the browser cannot say (jsdom; a point outside the box). Counted over
+ * the box's text, which is the statement's wording whole — a search's marks
+ * split it into runs but add nothing to it.
+ *
+ * @param {HTMLElement|null} box
+ * @param {number} x
+ * @param {number} y
+ * @returns {number|null}
+ */
+function offsetAtPoint(box, x, y) {
+  if (!box) return null;
+  let node = null;
+  let offset = 0;
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(x, y);
+    if (pos) ({ offsetNode: node, offset } = pos);
+  } else if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(x, y);
+    if (range) ({ startContainer: node, startOffset: offset } = range);
+  }
+  if (!node || !box.contains(node)) return null;
+  const before = document.createRange();
+  before.setStart(box, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/**
+ * Text on a card that a click opens for rewording in place: an element's
+ * statement, a relation's or an argument's explanation.
+ *
+ * Saved by Enter or by leaving the field, kept as it was by Escape;
+ * Shift+Enter starts a new line. The caret goes where the click landed. A save
+ * is one step, made by `onSave` with the same bookkeeping as the Revise
+ * dialog, and only for text that changed; emptied text is saved only where
+ * `allowEmpty` says it means something (an explanation taken away), and
+ * otherwise records nothing (a statement cannot be blank). The Revise button
+ * stays the keyboard's way in.
+ *
+ * A click that ends a drag selecting some of the text is a reader copying it,
+ * and does not open it.
+ *
+ * @param {Object}        props
+ * @param {string}        props.text - What the field opens holding.
+ * @param {string}        props.label - The field's accessible name.
+ * @param {function|null} props.onSave - `(text)`; absent, the text is only text.
+ * @param {boolean}       [props.allowEmpty=false]
+ * @param {string}        [props.placeholder] - Shown, where it can be edited,
+ *   while there is no text: the click target for adding some.
+ * @param {Object}        props.style - The text's own style, which the field
+ *   takes too, so opening it moves nothing.
+ * @param {function}      [props.onEditingChange] - `(open)`, so the card can
+ *   stand its actions aside.
+ * @param {function}      [props.onKeyClose] - Closed by Enter or Escape
+ *   rather than by leaving it: the card takes the focus back, where a click
+ *   elsewhere has already put it somewhere else.
+ * @param {Object}        [props.ref] - Given `{ open() }`, which opens it from
+ *   the keyboard with the caret at the end.
+ * @param {React.ReactNode} props.children - The text as drawn when closed.
+ */
+function EditableText({
+  text,
+  label,
+  onSave,
+  allowEmpty = false,
+  placeholder,
+  style,
+  onEditingChange,
+  onKeyClose,
+  ref,
+  children,
+}) {
+  const [draft, setDraftState] = useState(null);
+  const setDraft = (value) => {
+    setDraftState(value);
+    if ((value === null) !== (draft === null))
+      onEditingChange?.(value !== null);
+  };
+  const fieldRef = useRef(null);
+  const boxRef = useRef(null);
+  // Enter saves and the field then unmounts, and some browsers report that as
+  // a blur too: this is what keeps one press from being saved twice.
+  const open = useRef(false);
+  // Where in the text the click landed, for the caret.
+  const caretAt = useRef(null);
+  const editing = draft !== null;
+  useImperativeHandle(ref, () => ({
+    open: () => {
+      if (!onSave || editing) return;
+      caretAt.current = null;
+      open.current = true;
+      setDraft(text ?? "");
+    },
+  }));
+
+  // Grown to its text, so the card keeps its shape while it is edited, and
+  // focused with the caret where the click was — at the end, where the browser
+  // cannot say.
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [draft]);
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    if (!editing || !field) return;
+    // Not scrolled to: it is where the reader just clicked.
+    field.focus({ preventScroll: true });
+    const at = Math.min(
+      caretAt.current ?? field.value.length,
+      field.value.length,
+    );
+    field.setSelectionRange(at, at);
+  }, [editing]);
+
+  if (editing) {
+    const close = (save) => {
+      if (!open.current) return;
+      open.current = false;
+      const next = draft.trim();
+      setDraft(null);
+      if (save && (next || allowEmpty) && next !== (text ?? "")) onSave(next);
+    };
+    return (
+      <textarea
+        ref={fieldRef}
+        aria-label={label}
+        value={draft}
+        rows={1}
+        onChange={(ev) => setDraft(ev.target.value)}
+        onBlur={() => close(true)}
+        onKeyDown={(ev) => {
+          if (ev.key === "Escape") {
+            // The field's own: not a letting-go of the selection as well.
+            ev.preventDefault();
+            ev.stopPropagation();
+            close(false);
+            onKeyClose?.();
+          } else if (
+            ev.key === "Enter" &&
+            !ev.shiftKey &&
+            !ev.nativeEvent.isComposing
+          ) {
+            ev.preventDefault();
+            close(true);
+            onKeyClose?.();
+          }
+        }}
+        style={{
+          ...style,
+          display: "block",
+          alignSelf: "stretch",
+          width: "100%",
+          boxSizing: "border-box",
+          margin: 0,
+          // Lined up with the text it replaces, so opening it moves nothing.
+          padding: `${style?.paddingTop ?? 0}px 0 0`,
+          border: "none",
+          borderRadius: 4,
+          outline: `1px solid ${C.border}`,
+          background: C.bg,
+          color: C.text,
+          textDecoration: "none",
+          fontFamily: "inherit",
+          resize: "none",
+          overflow: "hidden",
+        }}
+      />
+    );
+  }
+
+  const empty = !text;
+  if (empty && !(onSave && placeholder)) return null;
+  return (
+    <div
+      ref={boxRef}
+      className="card-statement"
+      data-editable={onSave ? "" : undefined}
+      // Shown only on the card being worked on (index.css): on every card
+      // without an explanation it was a line of clutter down the list.
+      data-empty={empty || undefined}
+      onClick={
+        onSave
+          ? (ev) => {
+              const sel = window.getSelection?.();
+              if (
+                sel &&
+                !sel.isCollapsed &&
+                boxRef.current?.contains(sel.anchorNode)
+              )
+                return;
+              caretAt.current = empty
+                ? null
+                : offsetAtPoint(boxRef.current, ev.clientX, ev.clientY);
+              open.current = true;
+              setDraft(text ?? "");
+            }
+          : undefined
+      }
+      style={style}
+    >
+      {empty ? (
+        <span data-placeholder style={{ color: C.dim, opacity: 0.7 }}>
+          {placeholder}
+        </span>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+/** How a relation's or an argument's explanation is drawn: prose about the
+ * link, set apart from the statements by its italic and its dimmer ink. */
+const EXPLANATION_STYLE = {
+  fontSize: CONTENT_FONT_SIZE,
+  color: C.dim,
+  lineHeight: 1.5,
+  fontStyle: "italic",
+};
+
+// ─── Confidence ───────────────────────────────────────────────────────────────
+
+/**
+ * An element card's confidence, which a click opens as the three presets
+ * every confidence control offers (`CONFIDENCE_PRESETS`). Picking one sets it
+ * — one step — and closes it; Escape or leaving it closes it unchanged. The
+ * free-entry number stays in the Revise dialog: the card offers the ordinal
+ * choice a reader is most often making.
+ *
+ * @param {Object}        props
+ * @param {string}        props.id
+ * @param {number}        props.confidence
+ * @param {function|null} props.onSet - `(id, value)`; absent, it is a value only.
+ */
+function ConfidenceField({ id, confidence, onSet }) {
+  const [open, setOpen] = useState(false);
+  const groupRef = useRef(null);
+  const { text, title } = confidenceLabel(confidence);
+  // Onto the preset in force, or the first: the keyboard arrives where it was.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const group = groupRef.current;
+    (
+      group?.querySelector('[aria-pressed="true"]') ??
+      group?.querySelector("button")
+    )?.focus();
+  }, [open]);
+
+  if (!onSet)
+    return (
+      <StatField label="Confidence" title={title}>
+        {text}
+      </StatField>
+    );
+  if (open)
+    return (
+      <StatField label="Confidence" wrap>
+        <span
+          ref={groupRef}
+          role="group"
+          aria-label={`Confidence of ${id}`}
+          style={{ display: "flex", gap: 4 }}
+          onBlur={(ev) => {
+            if (!ev.currentTarget.contains(ev.relatedTarget)) setOpen(false);
+          }}
+          onKeyDown={(ev) => {
+            if (ev.key !== "Escape") return;
+            // Its own: not a letting-go of the selection as well.
+            ev.preventDefault();
+            ev.stopPropagation();
+            setOpen(false);
+          }}
+        >
+          {CONFIDENCE_PRESETS.map(({ label: name, value }) => {
+            const on = Math.abs(confidence - value) < 0.01;
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-label={`${name} confidence`}
+                aria-pressed={on}
+                onClick={() => {
+                  setOpen(false);
+                  onSet(id, value);
+                }}
+                style={{
+                  padding: "0 6px",
+                  fontSize: "inherit",
+                  lineHeight: 1.5,
+                  fontFamily: "inherit",
+                  color: C.text,
+                  background: on ? C.border : "transparent",
+                  fontWeight: on ? "bold" : "normal",
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 4,
+                  cursor: "pointer",
+                }}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </span>
+      </StatField>
+    );
+  return (
+    <StatField label="Confidence" title={title}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`Confidence of ${id}: ${text}. Change`}
+        // The value itself is the control, as the group tag is.
+        style={{
+          background: "none",
+          border: "none",
+          padding: 0,
+          cursor: "pointer",
+          color: "inherit",
+          fontSize: "inherit",
+          fontFamily: "inherit",
+          textAlign: "left",
+          textDecoration: `underline dotted ${C.border}`,
+        }}
+      >
+        {text}
+      </button>
+    </StatField>
+  );
+}
+
 // ─── Element card ─────────────────────────────────────────────────────────────
 
 /**
@@ -75,6 +428,8 @@ export function ElementCard({ e, dim, framed = true }) {
     pCovers,
     groups,
     onEditRequest,
+    onReviseText,
+    onSetConfidence,
     onWithdrawRequest,
     onReinstate,
     onSelect,
@@ -82,8 +437,17 @@ export function ElementCard({ e, dim, framed = true }) {
     search,
     withdrawalDeltas,
     withdrawalScale,
+    withdrawalUpdating,
     selected,
   } = useContext(Ctx);
+  // While the statement is open for editing, the card stands its actions
+  // aside (index.css, `[data-editing]`).
+  const [editing, setEditing] = useState(false);
+  // The keyboard's handles on it: see cardFocus.js.
+  const cardRef = useRef(null);
+  const editRef = useRef(null);
+  const list = useCardFocusList();
+  const key = cardKey.element(e.id);
   // Which group holds it, if any. On the canvas a collapsed group is the reason
   // an element is not drawn at all, so a card that said nothing about it left
   // the panel and the graph looking like they disagreed.
@@ -95,9 +459,18 @@ export function ElementCard({ e, dim, framed = true }) {
     isActive && withdrawalDeltas ? (withdrawalDeltas[e.id] ?? null) : null;
   const color = badgeColor(e.id);
   const tag = statusTag(e, state.round);
+  // The wording it replaced, dated by the revision that replaced it. Not when
+  // it reads as it does now: a file from before a confidence change stopped
+  // recording one can carry the same wording as "previous".
+  const previousWording =
+    e.previousText && e.previousText !== e.text ? e.previousText : null;
+  const rewordedAt = lastRewordingRound(e, state.round);
   // A revision is announced by the previous-wording panel, whose heading names
-  // the round — so a `Status: Revised` field beside it would say it twice.
-  const revisionShown = tag?.type === "revised" && !!e.previousText;
+  // the step — so a `Status: Revised` field beside it would say it twice. Only
+  // when the latest revision is that rewording: one since, of confidence say,
+  // is the field's to announce.
+  const revisionShown =
+    tag?.type === "revised" && !!previousWording && rewordedAt === tag.round;
   // One answer for the whole panel: see {@link module:components/text_panel/cardDetails}.
   const showDetails = useCardDetails();
   return (
@@ -105,10 +478,30 @@ export function ElementCard({ e, dim, framed = true }) {
       // The one hook the e2e helpers have on a card: they used to climb the DOM
       // counting "Confidence:" labels, which the details fold can now hide.
       data-card="element"
+      ref={cardRef}
+      data-card-key={key}
+      // A stop of its own for the keyboard, named by what it says: focusing a
+      // card reads the claim, which is what a reader moving down the list is
+      // reading for.
+      role="group"
+      aria-label={`${e.id}, ${e.type}${selected === e.id ? ", selected" : ""}: ${e.text}`}
+      onKeyDown={(ev) =>
+        cardKeyDown(ev, {
+          cardKey: key,
+          list,
+          onSelect: () => onSelect((prev) => (prev === e.id ? null : e.id)),
+          onEdit: () => editRef.current?.open(),
+        })
+      }
+      onClick={(ev) => cardClick(ev, { cardKey: key, list })}
       // Its actions show under the pointer, with the focus or while selected
       // (index.css, `.text-card`).
       className="text-card"
       data-selected={selected === e.id || undefined}
+      data-editing={editing || undefined}
+      // On its own, not one of a list: the graph's pinned card, which keeps
+      // its actions shown (index.css, `.card-actions`).
+      data-card-alone={!framed || undefined}
       style={{
         ...(framed && CARD_STYLE),
         opacity: dim ? 0.4 : isW || isR ? 0.55 : 1,
@@ -121,18 +514,24 @@ export function ElementCard({ e, dim, framed = true }) {
     >
       <Badge id={e.id} />
       <div style={{ minWidth: 0 }}>
-        <div
+        <EditableText
+          text={e.text}
+          label={`Reword ${e.id}`}
+          onSave={onReviseText && ((text) => onReviseText(e.id, text))}
+          onEditingChange={setEditing}
+          ref={editRef}
+          onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
           style={{
             fontSize: CONTENT_FONT_SIZE,
-            color: isW || isR ? C.dim : C.text,
             lineHeight: 1.5,
             // Centres the first line on the badge beside it.
             paddingTop: 3,
+            color: isW || isR ? C.dim : C.text,
             textDecoration: isW || isR ? "line-through" : "none",
           }}
         >
           <Highlight text={e.text} query={search} />
-        </div>
+        </EditableText>
         {/* Kept on the element after reinstatement as history, but only shown
             while it is actually withdrawn. Above the rule rather than in the
             details, since it is the prose explaining the struck-through claim
@@ -167,12 +566,11 @@ export function ElementCard({ e, dim, framed = true }) {
         }}
       >
         <div style={cardStats}>
-          <StatField
-            label="Confidence"
-            title={confidenceLabel(e.confidence).title}
-          >
-            {confidenceLabel(e.confidence).text}
-          </StatField>
+          <ConfidenceField
+            id={e.id}
+            confidence={e.confidence}
+            onSet={onSetConfidence}
+          />
           {e.origin && (
             <StatField label="Origin" title={e.origin}>
               {e.origin}
@@ -271,7 +669,7 @@ export function ElementCard({ e, dim, framed = true }) {
                   ? "it is earning its place"
                   : "little difference either way";
             return (
-              <StatSection label="If withdrawn">
+              <StatSection label="If withdrawn" updating={withdrawalUpdating}>
                 <DeltaBar
                   label={SCORE_MEASURES.account.label}
                   labelTitle={SCORE_MEASURES.account.tooltip}
@@ -297,10 +695,13 @@ export function ElementCard({ e, dim, framed = true }) {
               </StatSection>
             );
           })()}
-        {e.previousText && (
+        {previousWording && (
           <PreviousWording
-            text={e.previousText}
-            round={tag?.type === "revised" ? tag.round : e.revisedRound}
+            text={previousWording}
+            round={
+              rewordedAt ??
+              (tag?.type === "revised" ? tag.round : e.revisedRound)
+            }
           />
         )}
         {/* Without this the reference is invisible between accepting a
@@ -347,14 +748,21 @@ function RowSelect({ pressed, label, color, children }) {
       type="button"
       aria-pressed={pressed}
       aria-label={label}
+      // The card keeps the focus once selecting has rebuilt the panel.
+      data-card-select
       style={{
         all: "unset",
         color,
         fontSize: 11,
         fontWeight: "bold",
         cursor: "pointer",
-        // `all: unset` takes the focus ring with it; this puts it back.
-        outline: "revert",
+        // Pressed, the badge's selected ring (`Badge`). Otherwise the focus
+        // ring, which `all: unset` takes with it: this puts it back.
+        outline: pressed ? `2px solid ${color}` : "revert",
+        outlineOffset: pressed ? 2 : undefined,
+        borderRadius: 4,
+        // The keyboard's mark on its card, in the row's colour (index.css).
+        "--select-ring": color,
       }}
     >
       {children}
@@ -370,12 +778,19 @@ export function ArgumentCard({ rels, dim }) {
     selectedRel,
     onSelectRel,
     onEditRelRequest,
+    onReviseExplanation,
     onWithdrawRelRequest,
     onReinstateRel,
     badgeColor,
     search,
     isWide,
   } = useContext(Ctx);
+  // While the explanation is open, the actions stand aside.
+  const [editing, setEditing] = useState(false);
+  const cardRef = useRef(null);
+  const editRef = useRef(null);
+  const list = useCardFocusList();
+  const key = cardKey.argument(rels);
   const isSel = rels.some((r) => r === selectedRel);
   const conclusionId = rels[0].to;
   // Revising or withdrawing any premise of an argument acts on all of them
@@ -421,6 +836,21 @@ export function ArgumentCard({ rels, dim }) {
       // (index.css, `.text-card`).
       className="text-card"
       data-selected={isSel || undefined}
+      data-editing={editing || undefined}
+      ref={cardRef}
+      data-card-key={key}
+      role="group"
+      aria-label={`Argument: ${premiseIds.join(" and ")} ${verb} ${conclusionId}${isSel ? ", selected" : ""}`}
+      onKeyDown={(ev) =>
+        cardKeyDown(ev, {
+          cardKey: key,
+          list,
+          onSelect: () =>
+            onSelectRel((prev) => (rels.includes(prev) ? null : r0)),
+          onEdit: () => editRef.current?.open(),
+        })
+      }
+      onClick={(ev) => cardClick(ev, { cardKey: key, list })}
       style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
     >
       <div style={{ minWidth: 0 }}>
@@ -451,6 +881,8 @@ export function ArgumentCard({ rels, dim }) {
           // badge in the row had just made — and being coupled, that cleared
           // the relation it had just selected, so no row ever selected
           // anything. The badges are inert here now (`RowSelect`).
+          // Selects the card, so a click on it hands the card the focus.
+          data-card-row
           onClick={() =>
             onSelectRel((prev) => (rels.includes(prev) ? null : r0))
           }
@@ -546,18 +978,21 @@ export function ArgumentCard({ rels, dim }) {
             );
           })}
         </div>
-        {rels[0].explanation && (
-          <div
-            style={{
-              fontSize: CONTENT_FONT_SIZE,
-              color: C.dim,
-              lineHeight: 1.5,
-              fontStyle: "italic",
-            }}
-          >
-            <Highlight text={rels[0].explanation} query={search} />
-          </div>
-        )}
+        <EditableText
+          text={r0.explanation}
+          label={`Explanation of the argument ${premiseIds.join(", ")} to ${conclusionId}`}
+          onSave={
+            onReviseExplanation && ((text) => onReviseExplanation(r0, text))
+          }
+          allowEmpty
+          placeholder="Add an explanation"
+          onEditingChange={setEditing}
+          ref={editRef}
+          onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
+          style={EXPLANATION_STYLE}
+        >
+          <Highlight text={r0.explanation} query={search} />
+        </EditableText>
         <div style={{ ...cardDivider, ...cardStats }}>
           {rels[0].origin && (
             <StatField label="Origin" title={rels[0].origin}>
@@ -587,11 +1022,18 @@ export function RelationCard({ r, dim }) {
     selectedRel,
     onSelectRel,
     onEditRelRequest,
+    onReviseExplanation,
     onWithdrawRelRequest,
     onReinstateRel,
     badgeColor,
     search,
   } = useContext(Ctx);
+  // While the explanation is open, the actions stand aside.
+  const [editing, setEditing] = useState(false);
+  const cardRef = useRef(null);
+  const editRef = useRef(null);
+  const list = useCardFocusList();
+  const key = cardKey.relation(r);
   const fromEl = state.elements.find((e) => e.id === r.from);
   const toEl = state.elements.find((e) => e.id === r.to);
   const isSel = r === selectedRel;
@@ -601,11 +1043,27 @@ export function RelationCard({ r, dim }) {
       // (index.css, `.text-card`).
       className="text-card"
       data-selected={isSel || undefined}
+      data-editing={editing || undefined}
+      ref={cardRef}
+      data-card-key={key}
+      role="group"
+      aria-label={`${r.from} ${r.type} ${r.to}${isSel ? ", selected" : ""}${r.explanation ? `: ${r.explanation}` : ""}`}
+      onKeyDown={(ev) =>
+        cardKeyDown(ev, {
+          cardKey: key,
+          list,
+          onSelect: () => onSelectRel((prev) => (prev === r ? null : r)),
+          onEdit: () => editRef.current?.open(),
+        })
+      }
+      onClick={(ev) => cardClick(ev, { cardKey: key, list })}
       style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
     >
       <div style={{ minWidth: 0 }}>
         <div
           // As in ArgumentCard above.
+          // Selects the card, so a click on it hands the card the focus.
+          data-card-row
           onClick={() => onSelectRel((prev) => (prev === r ? null : r))}
           style={{
             ...cardHeader,
@@ -663,16 +1121,21 @@ export function RelationCard({ r, dim }) {
             );
           })}
         </div>
-        <div
-          style={{
-            fontSize: CONTENT_FONT_SIZE,
-            color: C.dim,
-            lineHeight: 1.5,
-            fontStyle: "italic",
-          }}
+        <EditableText
+          text={r.explanation}
+          label={`Explanation of ${r.from} ${r.type} ${r.to}`}
+          onSave={
+            onReviseExplanation && ((text) => onReviseExplanation(r, text))
+          }
+          allowEmpty
+          placeholder="Add an explanation"
+          onEditingChange={setEditing}
+          ref={editRef}
+          onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
+          style={EXPLANATION_STYLE}
         >
           <Highlight text={r.explanation} query={search} />
-        </div>
+        </EditableText>
         <div style={{ ...cardDivider, ...cardStats }}>
           {r.origin && (
             <StatField label="Origin" title={r.origin}>

@@ -60,8 +60,10 @@ export function positionAt(evolution, index) {
  * What a simulation's result was computed from: the elements' types and
  * statuses, the argument relations, the weights and the depth — everything the
  * request sends that can change the answer. Wording is left out, since rethon
- * never reads it. A result whose key no longer matches the live one describes
- * a position that is not the reader's any more.
+ * never reads it, and so is the difference between `active` and `revised`:
+ * both are held, to the simulation as to the scoring, so a rewording does not
+ * leave a result stale unless it reinstates. A result whose key no longer
+ * matches the live one describes a position that is not the reader's any more.
  *
  * @param {{ elements: Object[], relations: Object[] }} state
  * @param {Object|null} weights
@@ -69,7 +71,11 @@ export function positionAt(evolution, index) {
  */
 export function simulationInputKey(state, weights, depth) {
   return JSON.stringify([
-    state.elements.map((e) => [e.id, e.type, e.status]),
+    state.elements.map((e) => [
+      e.id,
+      e.type,
+      e.status === "revised" ? "active" : e.status,
+    ]),
     state.relations
       .filter((r) => ARGUMENT_RELATION_TYPES.has(r.type))
       .map((r) => [r.from, r.to, r.type, r.argumentId, r.status, r.supersededBy]),

@@ -11,7 +11,10 @@ import {
   currentRound,
   roundOfStep,
   withoutSuperseded,
+  argumentRelationsOf,
+  sortElementIds,
 } from "../utils/stateUtils.js";
+import { confidenceLabel } from "../utils/confidenceLabel.js";
 import { pinsOf } from "../utils/pinUtils.js";
 import { useREActions } from "../hooks/useREActions.js";
 import { useAutosaveDraft } from "../hooks/useAutosaveDraft.js";
@@ -42,6 +45,7 @@ import { EditModals } from "./user_edits/EditModals.jsx";
 import { GroupModal } from "./user_edits/GroupModal.jsx";
 import { AddBar } from "./user_edits/AddBar.jsx";
 import { ModalShell } from "./user_edits/ModalShell.jsx";
+import { UndoNotice } from "./UndoNotice.jsx";
 import { DEFAULT_WEIGHTS } from "../constants/simulationWeights.js";
 
 /**
@@ -157,6 +161,8 @@ export default function REState({
     handleDeleteRelationsByArgId,
     handleAddElement,
     handleReviseElementText,
+    handleSetConfidence,
+    handleReviseExplanation,
     handleAddRelation,
     handleAddNewArgument,
     handleArgumentRevise,
@@ -187,6 +193,64 @@ export default function REState({
     handleCloseRound,
     canCloseRound,
   } = useREActions(initialState);
+
+  // ── The undo notice ──────────────────────────────────────────────────────
+  // A change made in place — on a card, or by a single press — announces
+  // itself with an Undo (`UndoNotice`). It belongs to the step it made: at
+  // any other step it goes, so its Undo cannot reach past it, and an edit that
+  // changed nothing, making no step, never shows one.
+  const [notice, setNotice] = useState(null);
+  const noticeCount = useRef(0);
+  const announce = (text) => {
+    // Measured as it is raised: it stands across the top of the workspace.
+    const r = rowRef.current?.getBoundingClientRect();
+    setNotice({
+      text,
+      step: state.round + 1,
+      key: ++noticeCount.current,
+      anchor: r ? { top: r.top, left: r.left, width: r.width } : null,
+    });
+  };
+  // Dropped in render rather than in an effect, as a stale pin is in Graph.
+  if (notice && state.round !== notice.step) setNotice(null);
+  /** How a notice names a relation: an argument by its premises. */
+  const relationName = (rel) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    return argument
+      ? `Argument ${argument
+          .map((r) => r.from)
+          .sort(sortElementIds)
+          .join(", ")} → ${rel.to}`
+      : `${rel.from} → ${rel.to}`;
+  };
+  const reviseText = (where, id, text) => {
+    handleReviseElementText(id, text, `${id} was reworded by the user ${where}.`);
+    announce(`${id} reworded`);
+  };
+  const setConfidence = (id, value) => {
+    handleSetConfidence(id, value);
+    announce(`${id}: confidence set to ${confidenceLabel(value).text}`);
+  };
+  const reviseExplanation = (rel, text) => {
+    handleReviseExplanation(rel, text);
+    announce(`${relationName(rel)}: explanation ${text ? "reworded" : "removed"}`);
+  };
+  const withdrawElement = (id, reason) => {
+    handleWithdrawConfirm(id, reason);
+    announce(`${id} withdrawn`);
+  };
+  const reinstateElement = (id) => {
+    handleReinstateElement(id);
+    announce(`${id} reinstated`);
+  };
+  const withdrawRelation = (rel) => {
+    handleWithdrawRelRequest(rel);
+    announce(`${relationName(rel)} withdrawn`);
+  };
+  const reinstateRelation = (rel) => {
+    handleReinstateRelation(rel);
+    announce(`${relationName(rel)} reinstated`);
+  };
 
   // Not the sample: it is a fixed demonstration anyone can reload from the home
   // page, and autosaving it would bury the visitor's own work under it. It can
@@ -448,11 +512,19 @@ export default function REState({
     selectedRel,
     onSelectRel: handleSelectRel,
     onEditRequest: handleEditRequest,
+    // A statement reworded by clicking into it. Not on the History tab, whose
+    // panel is a past step: the wording on screen is not the element's own.
+    onReviseText:
+      tab === "history"
+        ? null
+        : (id, text) => reviseText("in the text panel", id, text),
+    onSetConfidence: tab === "history" ? null : setConfidence,
+    onReviseExplanation: tab === "history" ? null : reviseExplanation,
     onEditRelRequest: setEditingRel,
     onWithdrawRequest: handleWithdrawRequest,
-    onReinstate: handleReinstateElement,
-    onWithdrawRelRequest: handleWithdrawRelRequest,
-    onReinstateRel: handleReinstateRelation,
+    onReinstate: reinstateElement,
+    onWithdrawRelRequest: withdrawRelation,
+    onReinstateRel: reinstateRelation,
     onAddElement: handleAddElement,
     onAddRelation: handleAddRelation,
     onAddNewArgument: handleAddNewArgument,
@@ -503,10 +575,13 @@ export default function REState({
     onSelectRel: handleSelectRel,
     onAddElement: handleAddElement,
     onReviseElementText: handleReviseElementText,
+    onReviseCardText: (id, text) =>
+      reviseText("on the graph's element card", id, text),
+    onSetConfidence: setConfidence,
     // Let the graph offer the same per-element actions as the text tab.
     onEditRequest: handleEditRequest,
     onWithdrawRequest: handleWithdrawRequest,
-    onReinstate: handleReinstateElement,
+    onReinstate: reinstateElement,
     onAddRelation: handleAddRelation,
     onAddNewArgument: handleAddNewArgument,
     onDeleteRelationsByArgId: handleDeleteRelationsByArgId,
@@ -893,9 +968,21 @@ export default function REState({
         argumentsOnly={hideNonEntailsRels}
         round={state.round}
         withdrawingId={withdrawingId}
-        onWithdrawConfirm={handleWithdrawConfirm}
+        onWithdrawConfirm={withdrawElement}
         onWithdrawCancel={() => setWithdrawingId(null)}
       />
+
+      {notice && state.round === notice.step && (
+        <UndoNotice
+          notice={notice}
+          anchor={notice.anchor}
+          onUndo={() => {
+            setNotice(null);
+            handleUndo();
+          }}
+          onClose={() => setNotice(null)}
+        />
+      )}
     </main>
   );
 }

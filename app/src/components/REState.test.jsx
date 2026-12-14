@@ -528,3 +528,43 @@ describe("Escape", () => {
     expect(j1Badge().getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("the undo notice", () => {
+  const J1_TEXT = SAMPLE_STATE.elements.find((e) => e.id === "J1").text;
+  const j1Card = () =>
+    screen
+      .getAllByRole("button", { name: "Select J1" })[0]
+      .closest('[data-card="element"]');
+  const reword = (text) => {
+    fireEvent.click(j1Card().querySelector(".card-statement"));
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  };
+  const notice = () => document.body.querySelector("[data-undo-notice]");
+
+  it("follows an edit made in place, and its Undo takes the edit back", () => {
+    open();
+    reword("J1, reworded.");
+    expect(j1Card().textContent).toContain("J1, reworded.");
+    expect(notice().textContent).toContain("J1 reworded");
+    fireEvent.click(screen.getByRole("button", { name: "Undo: J1 reworded" }));
+    expect(j1Card().textContent).toContain(J1_TEXT);
+    expect(notice()).toBeNull();
+  });
+
+  it("does not follow an edit that changed nothing", () => {
+    open();
+    reword(J1_TEXT);
+    expect(notice()).toBeNull();
+  });
+
+  it("goes once the process is at another step", () => {
+    open();
+    reword("J1, reworded.");
+    expect(notice()).not.toBeNull();
+    // The header's undo, by the keyboard: the notice's step is gone.
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(notice()).toBeNull();
+  });
+});

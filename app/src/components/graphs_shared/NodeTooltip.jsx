@@ -9,6 +9,7 @@
 
 /** @import { REElement } from '../../types.js' */
 
+import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { C } from "../../constants/colors.js";
 import { confidenceDetail } from "../../utils/confidenceLabel.js";
@@ -43,6 +44,12 @@ import { stepLabel } from "../../utils/stateUtils.js";
  *   the actions, and interactive likewise.
  * @param {number[]}          [props.roundEnds] - For naming the round a step
  *   was in; absent reads as one round, as it does everywhere.
+ * @param {{left: number, top: number}|null} [props.place] - Where the reader
+ *   has dragged a pinned card to, in window coordinates. Null, it stands by
+ *   its node.
+ * @param {function}          [props.onPlace] - Given, a pinned card carries a
+ *   grip to drag it by; called with the new place, or null to send it back to
+ *   its node.
  * @returns {React.ReactElement|null}
  */
 export function NodeTooltip({
@@ -50,13 +57,17 @@ export function NodeTooltip({
   actions = null,
   body = null,
   roundEnds,
+  place = null,
+  onPlace = null,
 }) {
+  const boxRef = useRef(null);
   if (!tooltip) return null;
   const { x, y, el } = tooltip;
   const interactive = !!(actions || body);
   // A card is wider than a summary: its stats are laid out in columns.
   const width = body ? PINNED_WIDTH : 300;
   const half = width / 2;
+  const placed = body && place ? clampPlace(place, width) : null;
   // Clamp x so the tooltip stays within the viewport.
   const clampedX = Math.round(
     Math.max(half, Math.min(window.innerWidth - half, x)),
@@ -68,14 +79,20 @@ export function NodeTooltip({
   // fraction of a pixel drew all of its text blurred. The slot is a fixed
   // width centred on the point, which centres the card in it, and the card
   // hangs from its top or stands on its bottom edge, both whole pixels.
-  const top = Math.round(y) + 10;
+  const top = placed ? placed.top : Math.round(y) + 10;
+  // A full card can be taller than the room left on its side of the node; it
+  // scrolls rather than leaving the window.
+  const maxHeight =
+    placed || nearTop ? window.innerHeight - top - 8 : Math.round(y) - 8;
   return createPortal(
     <div
       style={{
         position: "fixed",
-        left: clampedX - half,
+        left: placed ? placed.left : clampedX - half,
         width,
-        ...(nearTop ? { top } : { bottom: window.innerHeight - Math.round(y) }),
+        ...(placed || nearTop
+          ? { top }
+          : { bottom: window.innerHeight - Math.round(y) }),
         display: "flex",
         justifyContent: "center",
         pointerEvents: "none",
@@ -83,23 +100,23 @@ export function NodeTooltip({
       }}
     >
       <div
+        ref={boxRef}
         style={{
           // The panel's ground under a card, as in the panel: the card's
           // actions stand on a fade into that colour.
           background: body ? C.bg : C.panel,
           border: `1px solid ${C.border}`,
           borderRadius: 6,
-          padding: body ? "8px 10px 8px 6px" : "8px 12px",
+          padding: body ? 0 : "8px 12px",
           minWidth: 0,
           ...(body && {
             width: "100%",
             boxSizing: "border-box",
-            // A full card can be taller than the room left on its side of the
-            // node; it scrolls rather than leaving the window.
-            maxHeight: nearTop
-              ? window.innerHeight - top - 8
-              : Math.round(y) - 8,
-            overflowY: "auto",
+            maxHeight,
+            // The grip stays put while the card under it scrolls.
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
           }),
           pointerEvents: interactive ? "auto" : "none",
           boxShadow: interactive ? "0 2px 10px rgba(0,0,0,0.35)" : "none",
@@ -109,7 +126,22 @@ export function NodeTooltip({
         onPointerDown={interactive ? (e) => e.stopPropagation() : undefined}
         onPointerUp={interactive ? (e) => e.stopPropagation() : undefined}
       >
-        {body ?? <Summary el={el} actions={actions} roundEnds={roundEnds} />}
+        {body ? (
+          <>
+            {onPlace && <MoveGrip boxRef={boxRef} onPlace={onPlace} />}
+            <div
+              style={{
+                padding: onPlace ? "0 10px 8px 6px" : "8px 10px 8px 6px",
+                overflowY: "auto",
+                minHeight: 0,
+              }}
+            >
+              {body}
+            </div>
+          </>
+        ) : (
+          <Summary el={el} actions={actions} roundEnds={roundEnds} />
+        )}
       </div>
     </div>,
     document.body,
@@ -118,6 +150,101 @@ export function NodeTooltip({
 
 /** The pinned card's width: two columns of the card's stats. */
 const PINNED_WIDTH = 360;
+
+/** How far an arrow key moves the card; Shift moves it four times as far. */
+const KEY_STEP = 16;
+
+/**
+ * A place held inside the window: the whole width on screen, and enough of the
+ * top that the grip can always be reached to bring it back.
+ */
+function clampPlace({ left, top }, width) {
+  const margin = 4;
+  return {
+    left: Math.round(
+      Math.max(margin, Math.min(window.innerWidth - width - margin, left)),
+    ),
+    top: Math.round(Math.max(margin, Math.min(window.innerHeight - 48, top))),
+  };
+}
+
+/**
+ * The strip across a pinned card's top that it is dragged by. A strip of its
+ * own rather than the whole card, since a click on the statement rewords it
+ * and a drag across the text selects it. Arrow keys move it too, a drag handle
+ * no keyboard can reach being a control half the readers do not have, and a
+ * double-click sends it back to its node.
+ */
+function MoveGrip({ boxRef, onPlace }) {
+  const start = useRef(null);
+  const from = () => {
+    const r = boxRef.current?.getBoundingClientRect();
+    return r ? { left: r.left, top: r.top } : null;
+  };
+  return (
+    <button
+      type="button"
+      aria-label="Move card (drag, or arrow keys; double-click to put it back)"
+      data-card-grip
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        const at = from();
+        if (!at) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        start.current = { x: e.clientX, y: e.clientY, ...at };
+      }}
+      onPointerMove={(e) => {
+        // Not out to the canvas, whose own move handler would read it.
+        e.stopPropagation();
+        const s = start.current;
+        if (!s) return;
+        onPlace({
+          left: s.left + e.clientX - s.x,
+          top: s.top + e.clientY - s.y,
+        });
+      }}
+      onPointerUp={() => (start.current = null)}
+      onPointerCancel={() => (start.current = null)}
+      onDoubleClick={() => onPlace(null)}
+      onKeyDown={(e) => {
+        const d = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        }[e.key];
+        const at = d && from();
+        if (!at) return;
+        e.preventDefault();
+        const step = e.shiftKey ? KEY_STEP * 4 : KEY_STEP;
+        onPlace({ left: at.left + d[0] * step, top: at.top + d[1] * step });
+      }}
+      style={{
+        flex: "none",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        height: 14,
+        padding: 0,
+        border: "none",
+        background: "none",
+        cursor: "grab",
+        // A finger drags it rather than scrolling the page.
+        touchAction: "none",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 36,
+          height: 4,
+          borderRadius: 2,
+          background: C.border,
+        }}
+      />
+    </button>
+  );
+}
 
 /** What a hover shows: who the node is, in a line or two. */
 function Summary({ el, actions, roundEnds }) {
@@ -156,18 +283,21 @@ function Summary({ el, actions, roundEnds }) {
           {el.text}
         </div>
       )}
-      {el.type !== "group" && el.previousText && (
-        <div
-          style={{
-            color: C.revised,
-            fontSize: 10,
-            marginTop: 4,
-            fontStyle: "italic",
-          }}
-        >
-          Previously: {el.previousText}
-        </div>
-      )}
+      {/* Not when it reads as it does now: see `previousWording` in the card. */}
+      {el.type !== "group" &&
+        el.previousText &&
+        el.previousText !== el.text && (
+          <div
+            style={{
+              color: C.revised,
+              fontSize: 10,
+              marginTop: 4,
+              fontStyle: "italic",
+            }}
+          >
+            Previously: {el.previousText}
+          </div>
+        )}
       {el.type !== "group" && el.reason && (
         <div
           style={{

@@ -18,7 +18,48 @@ import {
   stateAtRound,
   reviewsOf,
   newReviewId,
+  reviseElement,
+  lastRewordingRound,
 } from "./stateUtils.js";
+
+describe("a revision that replaced no wording", () => {
+  const el = {
+    id: "J1",
+    type: "judgment",
+    status: "active",
+    confidence: 1,
+    origin: "user",
+    text: "First",
+    addedRound: 1,
+  };
+  // Reworded at 2, its confidence revised at 3, reworded again at 4.
+  const reworded = reviseElement(el, { text: "Second" }, 2);
+  const confident = reviseElement(reworded, { confidence: 0.33 }, 3);
+  const again = reviseElement(confident, { text: "Third" }, 4);
+
+  it("is a revision with no previous wording of its own", () => {
+    expect(confident.status).toBe("revised");
+    expect(confident.revisedRound).toBe(3);
+    expect(confident.history.at(-1)).toEqual({ round: 3, type: "revised" });
+    expect(confident.previousText).toBe("First");
+  });
+
+  it("leaves the wording the earlier rewording replaced in force", () => {
+    expect(asOfRound(again, 3).previousText).toBe("First");
+    expect(asOfRound(again, 3).text).toBe("Second");
+    expect(textAtRound(again, 1)).toBe("First");
+    expect(textAtRound(again, 2)).toBe("Second");
+    expect(textAtRound(again, 3)).toBe("Second");
+    expect(textAtRound(again, 4)).toBe("Third");
+  });
+
+  it("does not date the previous wording", () => {
+    expect(lastRewordingRound(confident)).toBe(2);
+    expect(lastRewordingRound(again)).toBe(4);
+    expect(lastRewordingRound(again, 3)).toBe(2);
+    expect(lastRewordingRound(el)).toBeUndefined();
+  });
+});
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 

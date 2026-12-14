@@ -159,6 +159,10 @@ const relationEnds = (rel, relations) => {
  *   selected element's card at its head. Left out where the panel could only
  *   replace the graph (an assist tab's companion, a phone), which keep the
  *   pinned card.
+ * @param {function}    [props.onReviseText] - `(id, text)`: rewords an element
+ *   from the pinned card's statement, as the text panel's cards do.
+ * @param {function}    [props.onSetConfidence] - `(id, value)`, from the
+ *   pinned card's confidence.
  * @returns {React.ReactElement}
  */
 export function Graph({
@@ -188,6 +192,8 @@ export function Graph({
   search = "",
   weights = null,
   onShowInText = null,
+  onReviseText = null,
+  onSetConfidence = null,
 }) {
   const containerRef = useRef();
   const dims = useContainerDims(containerRef);
@@ -202,6 +208,12 @@ export function Graph({
   // It is opened by a click that selects, and goes when the selection does —
   // Escape included, which clears the selection from outside the canvas.
   if (pinned && !selected) setPinned(null);
+  // Where the reader has dragged the pinned card, in window coordinates; null
+  // while it stands by its node. Kept for the next node pinned, too: a card
+  // moved out of the way is one the reader wants out of the way, and one that
+  // jumped back over the graph at every click would have to be moved again
+  // each time. A double-click on its grip sends it back.
+  const [cardPlace, setCardPlace] = useState(null);
   // The edge under the pointer, or last tapped, whose explanation shows.
   const [shownRel, showRel] = useShownRelation();
   const [addingElType, setAddingElType] = useState(null);
@@ -679,6 +691,8 @@ export function Graph({
           <StatementToggle on={statements} onToggle={toggleStatements} />
         }
         tooltip={pinnedNode ?? tooltip}
+        tooltipPlace={cardPlace}
+        onTooltipPlace={setCardPlace}
         // The text panel's own card, selected, so a node selected here shows
         // what its card shows when selected there. Not for a group: it is a
         // lid, not a claim, and what can be done to one is on its chip.
@@ -695,6 +709,8 @@ export function Graph({
               onEditRequest={onEditRequest}
               onWithdrawRequest={onWithdrawRequest}
               onReinstate={onReinstate}
+              onReviseText={onReviseText}
+              onSetConfidence={onSetConfidence}
               onDone={() => setPinned(null)}
             />
           )

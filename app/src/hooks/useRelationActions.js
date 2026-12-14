@@ -43,22 +43,48 @@ export function useRelationActions({
    * establish, nor with an explanation on a row the card does not show.
    */
   const handleRelEditSave = (formData) => {
-    const diffs = makeDiff(RELATION_EDIT_FIELDS, editingRel, formData);
+    reviseRelation(editingRel, formData);
+    setEditingRel(null);
+  };
+
+  /**
+   * Rewords a relation's explanation from its card, as the dialog would: one
+   * step, and for an argument every premise along with it.
+   *
+   * @param {RERelation} rel
+   * @param {string} explanation
+   */
+  const handleReviseExplanation = (rel, explanation) =>
+    reviseRelation(
+      rel,
+      { type: rel.type, explanation },
+      (what) => `${what}: explanation reworded by the user in the text panel.`,
+    );
+
+  /**
+   * @param {RERelation} rel
+   * @param {{ type: string, explanation: string }} formData
+   * @param {function(string): string} [finding] - The log entry's wording,
+   *   given what was revised.
+   */
+  const reviseRelation = (
+    rel,
+    formData,
+    finding = (what) => `${what} was edited by the user.`,
+  ) => {
+    const diffs = makeDiff(RELATION_EDIT_FIELDS, rel, formData);
     // Nothing changed, so nothing was revised — neither the relation nor, for
     // an argument step, every premise along with it.
-    if (!diffs.length) {
-      setEditingRel(null);
-      return;
-    }
+    if (!diffs.length) return;
     const newRound = state.round + 1;
-    const argument = argumentRelationsOf(state.relations, editingRel);
-    const revising = new Set(argument ?? [editingRel]);
+    const argument = argumentRelationsOf(state.relations, rel);
+    const revising = new Set(argument ?? [rel]);
     // A relation turned into entails or precludes is a one-premise argument
     // from then on, and needs an id of its own, as when one is added so.
     const argumentId =
-      !editingRel.argumentId && ARGUMENT_RELATION_TYPES.has(formData.type)
+      !rel.argumentId && ARGUMENT_RELATION_TYPES.has(formData.type)
         ? newArgumentId()
-        : editingRel.argumentId;
+        : rel.argumentId;
     const revise = (r) => ({
       ...r,
       ...formData,
@@ -76,8 +102,8 @@ export function useRelationActions({
       }),
     });
     const what = argument
-      ? `Argument ${argument.map((r) => r.from).join(", ")} → ${editingRel.to}`
-      : `Relation ${editingRel.from} → ${editingRel.to}`;
+      ? `Argument ${argument.map((r) => r.from).join(", ")} → ${rel.to}`
+      : `Relation ${rel.from} → ${rel.to}`;
     mutate((prev) => ({
       ...prev,
       round: newRound,
@@ -86,13 +112,12 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${what} was edited by the user.`,
+          finding(what),
           "Changes applied",
           editChanges(what, diffs),
         ),
       ],
     }));
-    setEditingRel(null);
   };
 
   /**
@@ -490,6 +515,7 @@ export function useRelationActions({
     editingRel,
     setEditingRel,
     handleRelEditSave,
+    handleReviseExplanation,
     handleWithdrawRelRequest,
     handleReinstateRelation,
     handleDeleteRelationsByArgId,

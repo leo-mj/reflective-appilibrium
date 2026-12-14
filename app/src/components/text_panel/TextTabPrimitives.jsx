@@ -258,6 +258,9 @@ export function Badge({ id, inert = false }) {
       // one, so voice control still reaches it by the name on screen.
       aria-label={`Select ${id}`}
       aria-pressed={isSelected}
+      // The card it sits on keeps the focus once selecting has rebuilt the
+      // panel (cardFocus.js).
+      data-card-select
       className="tap-target-sm"
       style={{
         fontSize: 12,
@@ -268,7 +271,12 @@ export function Badge({ id, inert = false }) {
         background: fill,
         color: ink,
         border: `1px solid ${stroke}`,
-        boxShadow: isSelected ? `0 0 0 2px ${stroke}` : "none",
+        // Selected: a ring standing off the badge. It was a 2px shadow tight
+        // to it, in its own border colour, which read as a slightly larger
+        // badge rather than a ring. The keyboard's mark on a card is the same
+        // ring (index.css, `--select-ring`): one look for "this card".
+        ...(isSelected && { outline: `2px solid ${stroke}`, outlineOffset: 2 }),
+        "--select-ring": stroke,
         flexShrink: 0,
         lineHeight: 1.8,
         cursor: "pointer",
@@ -415,14 +423,25 @@ export function StatField({ label, color, title, wrap, span, children }) {
  *
  * @param {Object} props
  * @param {string} props.label
+ * @param {boolean} [props.updating] - New numbers are on their way.
  */
-export function StatSection({ label, children }) {
+export function StatSection({ label, updating = false, children }) {
   return (
-    <div style={{ marginTop: 6 }}>
+    <div style={{ marginTop: 6 }} aria-busy={updating || undefined}>
       <div style={{ ...STAT_LABEL_STYLE, color: C.dim, marginBottom: 2 }}>
         {label}
+        {/* The numbers under it are the last answer, for the position as it
+            was: said in words, and the bars faded, until the new ones come. */}
+        {updating && <span data-updating> · updating…</span>}
       </div>
-      {children}
+      <div
+        style={{
+          opacity: updating ? 0.5 : 1,
+          transition: "opacity 0.2s ease",
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }

@@ -33,6 +33,11 @@ import { panelCovers } from "../../utils/textTabHelpers.js";
  * @param {function}         [props.onEditRequest]
  * @param {function}         [props.onWithdrawRequest]
  * @param {function}         [props.onReinstate]
+ * @param {function}         [props.onReviseText] - `(id, text)`, from a click
+ *   into the statement. Unlike the other actions it leaves the card open: the
+ *   rewording is made on the card, which then shows it.
+ * @param {function}         [props.onSetConfidence] - `(id, value)`, from the
+ *   card's confidence; it too leaves the card open.
  * @param {function}         props.onDone - Closes the pin: after an action,
  *   whose dialog stands in for it, or a selection, which moves elsewhere.
  */
@@ -46,10 +51,12 @@ export function PinnedElementCard({
   onEditRequest,
   onWithdrawRequest,
   onReinstate,
+  onReviseText = null,
+  onSetConfidence = null,
   onDone,
 }) {
   const badges = useElementBadges(state.elements);
-  const { deltas, scale } = useWithdrawalDeltas(state, weights);
+  const { deltas, scale, updating } = useWithdrawalDeltas(state, weights);
   const pCovers = useMemo(
     () => panelCovers(state, hiddenLegendKeys),
     [state, hiddenLegendKeys],
@@ -78,11 +85,14 @@ export function PinnedElementCard({
         onEditRequest: then(onEditRequest),
         onWithdrawRequest: then(onWithdrawRequest),
         onReinstate: then(onReinstate),
+        onReviseText,
+        onSetConfidence,
         ...badges,
         pCovers,
         search,
         withdrawalDeltas: deltas,
         withdrawalScale: scale,
+        withdrawalUpdating: updating,
         groups: groupsOf(state),
         isWide: true,
       }}

@@ -175,9 +175,18 @@ export function SectionListing({
   const plainRelGroups = relGroups.filter((g) => !g.argId);
   const relKey = (group) =>
     `${group.rels[0].from}-${group.rels[0].to}-${group.rels[0].type}-${group.rels[0].addedRound ?? 1}`;
+  // Which section this is, and whether it is folded over cards — for the
+  // keyboard, whose arrows open a folded section they reach (cardFocus.js).
+  const section = (key, count) => ({
+    "data-card-section": key,
+    "data-folded": (isCollapsed(key) && count > 0) || undefined,
+  });
   return (
     <>
-      <div ref={refJudgments}>
+      <div
+        ref={refJudgments}
+        {...section("judgments", byType("judgment").length)}
+      >
         <SectionHeader
           title={`Judgments (${byType("judgment").length})`}
           collapsed={isCollapsed("judgments")}
@@ -192,7 +201,10 @@ export function SectionListing({
           </>
         )}
       </div>
-      <div ref={refPrinciples}>
+      <div
+        ref={refPrinciples}
+        {...section("principles", byType("principle").length)}
+      >
         <SectionHeader
           title={`Principles (${byType("principle").length})`}
           collapsed={isCollapsed("principles")}
@@ -207,7 +219,7 @@ export function SectionListing({
           </>
         )}
       </div>
-      <div ref={refTheories}>
+      <div ref={refTheories} {...section("theories", byType("theory").length)}>
         <SectionHeader
           title={`Background Theories (${byType("theory").length})`}
           collapsed={isCollapsed("theories")}
@@ -224,7 +236,7 @@ export function SectionListing({
       </div>
       {showRelations ? (
         <>
-          <div ref={refArguments}>
+          <div ref={refArguments} {...section("arguments", argGroups.length)}>
             <SectionHeader
               title={`Arguments (${argGroups.length})`}
               collapsed={isCollapsed("arguments")}
@@ -239,7 +251,10 @@ export function SectionListing({
               </>
             )}
           </div>
-          <div ref={refRelations}>
+          <div
+            ref={refRelations}
+            {...section("relations", plainRelGroups.length)}
+          >
             <SectionHeader
               title={`Relations (${plainRelGroups.length})`}
               collapsed={isCollapsed("relations")}
@@ -256,7 +271,7 @@ export function SectionListing({
           </div>
         </>
       ) : (
-        <div ref={refRelations}>
+        <div ref={refRelations} {...section("relations", relGroups.length)}>
           <SectionHeader
             title={`Arguments (${relGroups.length})`}
             collapsed={isCollapsed("relations")}

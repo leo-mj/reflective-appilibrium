@@ -17,6 +17,7 @@ import { groupsOf } from "../utils/groupUtils.js";
 import { useTextTabData } from "../hooks/useTextTabData.js";
 import { useActiveSection } from "../hooks/useActiveSection.js";
 import { Ctx } from "./text_panel/TextTabContext.js";
+import { CardFocusCtx, cardKey, useCardFocus } from "./text_panel/cardFocus.js";
 import {
   ArgumentCard,
   ElementCard,
@@ -121,6 +122,9 @@ export function TextTab({
   selectedRel,
   onSelectRel,
   onEditRequest,
+  onReviseText = null,
+  onSetConfidence = null,
+  onReviseExplanation = null,
   onEditRelRequest,
   onWithdrawRequest,
   onWithdrawRelRequest,
@@ -170,10 +174,11 @@ export function TextTab({
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED_SECTIONS);
   // The scores under each card's "If withdrawn", shared with the card a click
   // on a node pins over the graph.
-  const { deltas: withdrawalDeltas, scale: deltaScale } = useWithdrawalDeltas(
-    state,
-    weights,
-  );
+  const {
+    deltas: withdrawalDeltas,
+    scale: deltaScale,
+    updating: withdrawalUpdating,
+  } = useWithdrawalDeltas(state, weights);
 
   const [roundScores, setRoundScores] = useState(null);
   const [roundScoresLoading, setRoundScoresLoading] = useState(false);
@@ -305,6 +310,24 @@ export function TextTab({
 
   const activeSection = useActiveSection(sectionRefs, scrollRef);
 
+  // The cards as one list for the keyboard: one Tab stop, the arrows between
+  // cards, and the focus kept on a card that selecting moves (cardFocus.js).
+  // Until the reader has been on a card, the stop is the selection's.
+  const listRef = useRef(null);
+  const cardFocus = useCardFocus(
+    listRef,
+    selected
+      ? cardKey.element(selected)
+      : selectedRel
+        ? selectedRel.argumentId &&
+          ARGUMENT_RELATION_TYPES.has(selectedRel.type)
+          ? cardKey.argument([selectedRel])
+          : cardKey.relation(selectedRel)
+        : null,
+    // An arrow that reaches a folded section opens it.
+    (key) => setCollapsed((prev) => ({ ...prev, [key]: false })),
+  );
+
   // ── Nav bar items ─────────────────────────────────────────────────────────
   // Split relations into argument groups (entails/precludes with a shared
   // argumentId) and plain relations, so each gets its own section + count.
@@ -374,6 +397,10 @@ export function TextTab({
         selectedRel,
         onSelectRel: isWide ? onSelectRel : () => {},
         onEditRequest,
+        // Absent, a card's statement is text only (History's past steps).
+        onReviseText,
+        onSetConfidence,
+        onReviseExplanation,
         onEditRelRequest,
         onWithdrawRequest,
         onWithdrawRelRequest,
@@ -387,6 +414,7 @@ export function TextTab({
         withdrawalDeltas,
         // One scale for every card, so the bars can be read down the list.
         withdrawalScale: deltaScale,
+        withdrawalUpdating,
         groups,
         onToggleGroup,
         onEditGroupRequest,
@@ -441,98 +469,105 @@ export function TextTab({
               direction: "rtl",
             }}
           >
-            <div style={{ direction: "ltr" }}>
-              <HistoryRoundBanner historyView={historyView} />
+            <div
+              ref={listRef}
+              style={{ direction: "ltr" }}
+              onKeyDown={cardFocus.onKeyDown}
+              onFocus={cardFocus.onFocus}
+            >
+              <CardFocusCtx.Provider value={cardFocus.context}>
+                <HistoryRoundBanner historyView={historyView} />
 
-              {/* A new process, not History's round 0: that is a projection of
+                {/* A new process, not History's round 0: that is a projection of
                 one that has elements, and says so in the banner above. */}
-              {!historyView && state.elements.length === 0 && (
-                <div style={{ padding: "12px 8px 4px" }}>
-                  <EmptyProcessGuide isWide={isWide} />
-                </div>
-              )}
+                {!historyView && state.elements.length === 0 && (
+                  <div style={{ padding: "12px 8px 4px" }}>
+                    <EmptyProcessGuide isWide={isWide} />
+                  </div>
+                )}
 
-              {highlightedIds && (
-                <HighlightedSection
-                  selectedRel={selectedRel}
-                  selected={selected}
-                  selectedEls={selectedEls}
-                  selectedGroup={selectedGroup}
-                  neighbourEls={neighbourEls}
-                  hlRels={hlRels}
-                  restEls={restEls}
-                  restRels={restRels}
-                />
-              )}
-
-              {!highlightedIds && (pinnedEl || pinnedRel) && (
-                <>
-                  <SectionHeader title="Just added" />
-                  {pinnedEl && <ElementCard e={pinnedEl} />}
-                  {pinnedRel &&
-                    (pinnedArgRels ? (
-                      <ArgumentCard rels={pinnedArgRels} />
-                    ) : (
-                      <RelationCard
-                        key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
-                        r={pinnedRel}
-                      />
-                    ))}
-                  <div
-                    style={{
-                      borderTop: `1px solid ${C.border}`,
-                      margin: "4px 0 8px",
-                    }}
+                {highlightedIds && (
+                  <HighlightedSection
+                    selectedRel={selectedRel}
+                    selected={selected}
+                    selectedEls={selectedEls}
+                    selectedGroup={selectedGroup}
+                    neighbourEls={neighbourEls}
+                    hlRels={hlRels}
+                    restEls={restEls}
+                    restRels={restRels}
                   />
-                </>
-              )}
+                )}
 
-              {!highlightedIds && (
-                <SectionListing
-                  refJudgments={refJudgments}
-                  refPrinciples={refPrinciples}
-                  refTheories={refTheories}
-                  refArguments={refArguments}
-                  refRelations={refRelations}
-                  displayEls={displayEls}
-                  displayRels={displayRels}
-                  isCollapsed={isCollapsed}
-                  toggle={toggle}
-                  showRelations={!hideNonEntailsRels}
-                />
-              )}
+                {!highlightedIds && (pinnedEl || pinnedRel) && (
+                  <>
+                    <SectionHeader title="Just added" />
+                    {pinnedEl && <ElementCard e={pinnedEl} />}
+                    {pinnedRel &&
+                      (pinnedArgRels ? (
+                        <ArgumentCard rels={pinnedArgRels} />
+                      ) : (
+                        <RelationCard
+                          key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
+                          r={pinnedRel}
+                        />
+                      ))}
+                    <div
+                      style={{
+                        borderTop: `1px solid ${C.border}`,
+                        margin: "4px 0 8px",
+                      }}
+                    />
+                  </>
+                )}
 
-              {/* The user's own filing comes before the analysis of it. */}
-              {!highlightedIds && (
-                <GroupSection
-                  state={state}
-                  groups={groups}
-                  sectionRef={refGroups}
-                  collapsed={isCollapsed("groups")}
-                  onToggle={() => toggle("groups")}
-                />
-              )}
+                {!highlightedIds && (
+                  <SectionListing
+                    refJudgments={refJudgments}
+                    refPrinciples={refPrinciples}
+                    refTheories={refTheories}
+                    refArguments={refArguments}
+                    refRelations={refRelations}
+                    displayEls={displayEls}
+                    displayRels={displayRels}
+                    isCollapsed={isCollapsed}
+                    toggle={toggle}
+                    showRelations={!hideNonEntailsRels}
+                  />
+                )}
 
-              {(hasCoherence || clusterCount > 0) && (
-                <CoherenceSection
-                  coherence={coherence}
-                  state={state}
-                  clusters={clusters}
-                  sectionRef={clusterSectionRef}
-                  isCollapsed={isCollapsed("coherence")}
-                  onToggle={() => toggle("coherence")}
-                />
-              )}
+                {/* The user's own filing comes before the analysis of it. */}
+                {!highlightedIds && (
+                  <GroupSection
+                    state={state}
+                    groups={groups}
+                    sectionRef={refGroups}
+                    collapsed={isCollapsed("groups")}
+                    onToggle={() => toggle("groups")}
+                  />
+                )}
 
-              {state.log.length > 0 && (
-                <LogSection
-                  log={state.log}
-                  sectionRef={refLog}
-                  isCollapsed={isCollapsed("log")}
-                  onToggle={() => toggle("log")}
-                  search={search}
-                />
-              )}
+                {(hasCoherence || clusterCount > 0) && (
+                  <CoherenceSection
+                    coherence={coherence}
+                    state={state}
+                    clusters={clusters}
+                    sectionRef={clusterSectionRef}
+                    isCollapsed={isCollapsed("coherence")}
+                    onToggle={() => toggle("coherence")}
+                  />
+                )}
+
+                {state.log.length > 0 && (
+                  <LogSection
+                    log={state.log}
+                    sectionRef={refLog}
+                    isCollapsed={isCollapsed("log")}
+                    onToggle={() => toggle("log")}
+                    search={search}
+                  />
+                )}
+              </CardFocusCtx.Provider>
             </div>
           </div>
 

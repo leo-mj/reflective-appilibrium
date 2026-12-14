@@ -1115,7 +1115,9 @@ describe("the add bar's filled buttons", () => {
   it("leaves the tabs that are not lit unfilled", () => {
     renderBar();
     const el = screen.getByRole("button", { name: "Argument" });
-    expect(el.style.background).toBe("transparent");
+    // The longhand: jsdom 31 serializes the `background` shorthand of a
+    // transparent fill as "none".
+    expect(el.style.backgroundColor).toBe("transparent");
     expect(el.style.color).not.toBe(asRendered(C.supports));
   });
 });

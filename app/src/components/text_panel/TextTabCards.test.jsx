@@ -74,6 +74,109 @@ const stat = (container, label) =>
 /** Just the captions, for order. */
 const captions = (container) => stats(container).map(([name]) => name);
 
+// A click into the statement opens it for rewording; the save is one call to
+// `onReviseText`, which is what records the step.
+describe("ElementCard rewording in place", () => {
+  const statement = (container) => container.querySelector(".card-statement");
+  const open = (ctx) => {
+    const utils = renderIn(<ElementCard e={el()} dim={false} />, ctx);
+    fireEvent.click(statement(utils.container));
+    return { ...utils, field: utils.getByRole("textbox", { name: "Reword J1" }) };
+  };
+
+  it("opens on a click, holding the wording, and saves on Enter", () => {
+    const onReviseText = vi.fn();
+    const { field, container } = open({ onReviseText });
+    expect(field.value).toBe("Torturing is wrong.");
+    expect(document.activeElement).toBe(field);
+    // The actions stand aside while it is open.
+    expect(container.querySelector("[data-editing]")).not.toBeNull();
+    fireEvent.change(field, { target: { value: "  Torture is always wrong. " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onReviseText).toHaveBeenCalledTimes(1);
+    expect(onReviseText).toHaveBeenCalledWith("J1", "Torture is always wrong.");
+    expect(statement(container)).not.toBeNull();
+  });
+
+  it("puts the caret where the click landed, a search's marks and all", () => {
+    // jsdom lays nothing out, so the browser's answer is stood in for: the
+    // click lands between the "i" and the "s" of the marked "is".
+    const original = document.caretPositionFromPoint;
+    document.caretPositionFromPoint = () => {
+      const mark = document.querySelector(".card-statement mark");
+      return { offsetNode: mark.firstChild, offset: 1 };
+    };
+    try {
+      const { container, getByRole } = renderIn(
+        <ElementCard e={el()} dim={false} />,
+        { onReviseText: vi.fn(), search: "is" },
+      );
+      fireEvent.click(container.querySelector(".card-statement"));
+      const field = getByRole("textbox", { name: "Reword J1" });
+      // Counted over the whole wording, the mark's run included.
+      expect(field.selectionStart).toBe("Torturing i".length);
+      expect(field.selectionEnd).toBe(field.selectionStart);
+    } finally {
+      document.caretPositionFromPoint = original;
+    }
+  });
+
+  it("puts the caret at the end where the browser cannot say", () => {
+    const { field } = open({ onReviseText: vi.fn() });
+    expect(field.selectionStart).toBe("Torturing is wrong.".length);
+  });
+
+  it("saves on leaving the field", () => {
+    const onReviseText = vi.fn();
+    const { field } = open({ onReviseText });
+    fireEvent.change(field, { target: { value: "Torture is wrong." } });
+    fireEvent.blur(field);
+    expect(onReviseText).toHaveBeenCalledWith("J1", "Torture is wrong.");
+  });
+
+  it("keeps the wording on Escape, and lets the selection alone", () => {
+    const onReviseText = vi.fn();
+    const onDocEscape = vi.fn();
+    document.addEventListener("keydown", onDocEscape);
+    const { field, container } = open({ onReviseText });
+    fireEvent.change(field, { target: { value: "Something else." } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    document.removeEventListener("keydown", onDocEscape);
+    expect(onReviseText).not.toHaveBeenCalled();
+    expect(onDocEscape).not.toHaveBeenCalled();
+    expect(statement(container).textContent).toBe("Torturing is wrong.");
+  });
+
+  it("records nothing for wording left as it was, or emptied", () => {
+    const onReviseText = vi.fn();
+    const { field } = open({ onReviseText });
+    fireEvent.keyDown(field, { key: "Enter" });
+    const again = renderIn(<ElementCard e={el()} dim={false} />, { onReviseText });
+    fireEvent.click(again.container.querySelector(".card-statement"));
+    const second = again.getByRole("textbox", { name: "Reword J1" });
+    fireEvent.change(second, { target: { value: "   " } });
+    fireEvent.keyDown(second, { key: "Enter" });
+    expect(onReviseText).not.toHaveBeenCalled();
+  });
+
+  it("starts a new line on Shift+Enter rather than saving", () => {
+    const onReviseText = vi.fn();
+    const { field } = open({ onReviseText });
+    fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+    expect(onReviseText).not.toHaveBeenCalled();
+    expect(field.isConnected).toBe(true);
+  });
+
+  it("is text only where no handler is given, as on History's past steps", () => {
+    const { container, queryByRole } = renderIn(
+      <ElementCard e={el()} dim={false} />,
+    );
+    expect(statement(container).hasAttribute("data-editable")).toBe(false);
+    fireEvent.click(statement(container));
+    expect(queryByRole("textbox")).toBeNull();
+  });
+});
+
 describe("ElementCard metadata order", () => {
   it("names the confidence, origin, added round and status, in that order", () => {
     const { container } = renderIn(
@@ -202,6 +305,38 @@ describe("ElementCard metadata order", () => {
     expect(stat(container, "Status")).toBe("Revised · Step 5");
   });
 
+  it("dates the previous wording by the rewording, not a later revision", () => {
+    // Reworded at 5, its confidence revised at 7: the panel keeps step 5's
+    // wording and date, and the status field names step 7.
+    const { container } = renderIn(
+      <ElementCard
+        e={el({
+          status: "revised",
+          revisedRound: 7,
+          previousText: "Torture is bad.",
+          history: [
+            { round: 5, type: "revised", previousText: "Torture is bad." },
+            { round: 7, type: "revised" },
+          ],
+        })}
+        dim={false}
+      />,
+    );
+    expect(container.textContent).toContain("Revised at step 5");
+    expect(container.textContent).toContain("Torture is bad.");
+    expect(stat(container, "Status")).toBe("Revised · Step 7");
+  });
+
+  it("shows no previous wording that reads as the current one", () => {
+    // Older files: the dialog recorded one for a confidence-only revision.
+    const e = el({ status: "revised", revisedRound: 5 });
+    const { container } = renderIn(
+      <ElementCard e={{ ...e, previousText: e.text }} dim={false} />,
+    );
+    expect(container.textContent).not.toContain("Previous wording");
+    expect(stat(container, "Status")).toBe("Revised · Step 5");
+  });
+
   it("strikes through a withdrawn element and shows its reason", () => {
     const { container } = renderIn(
       <ElementCard
@@ -234,8 +369,10 @@ describe("ElementCard metadata order", () => {
       { onReinstate },
     );
     // Scoped to the action group: the card's id badge is a button too, and it
-    // is not one of the actions this is about.
-    const actions = container.querySelector('[role="group"]');
+    // is not one of the actions this is about. The card is a group itself.
+    const actions = container.querySelector(
+      '[data-card-key] [role="group"]',
+    );
     const labels = [...actions.querySelectorAll("button")].map((b) =>
       b.getAttribute("aria-label"),
     );
@@ -603,6 +740,22 @@ describe("ArgumentCard actions", () => {
     expect(named(container, "Withdraw")).toHaveLength(0);
   });
 
+  // The keyboard's mark on a card is a ring on its one select button
+  // (index.css, `[data-card-select]`): two would mark the card twice.
+  it("gives every card one select button, in its own colour", () => {
+    for (const ui of [
+      <ElementCard key="e" e={el()} dim={false} />,
+      <RelationCard key="r" r={rel()} dim={false} />,
+      <ArgumentCard key="a" rels={joint()} />,
+    ]) {
+      const { container, unmount } = renderIn(ui);
+      const selects = container.querySelectorAll("[data-card-select]");
+      expect(selects).toHaveLength(1);
+      expect(selects[0].style.getPropertyValue("--select-ring")).not.toBe("");
+      unmount();
+    }
+  });
+
   it("names a joint argument in one row, its premises together", () => {
     // Stored P6 first, to show the row sorts them.
     const { container } = renderIn(<ArgumentCard rels={joint().reverse()} />);
@@ -631,5 +784,117 @@ describe("ArgumentCard actions", () => {
     );
     expect(named(container, "Revise")).toHaveLength(1);
     expect(container.textContent).not.toContain("premises");
+  });
+});
+
+describe("ElementCard confidence, set on the card", () => {
+  const value = (container) =>
+    container.querySelector('[data-stat="Confidence"]').lastElementChild;
+
+  it("opens the three presets on a click, and sets the one picked", () => {
+    const onSetConfidence = vi.fn();
+    const { container, getByRole } = renderIn(
+      <ElementCard e={el()} dim={false} />,
+      { onSetConfidence },
+    );
+    fireEvent.click(getByRole("button", { name: "Confidence of J1: Moderate. Change" }));
+    // Arrives on the preset in force.
+    expect(document.activeElement).toBe(
+      getByRole("button", { name: "Moderate confidence" }),
+    );
+    fireEvent.click(getByRole("button", { name: "High confidence" }));
+    expect(onSetConfidence).toHaveBeenCalledWith("J1", 1.0);
+    // Closed again on the value.
+    expect(value(container).textContent).toBe("Moderate");
+  });
+
+  it("closes unchanged on Escape, without letting go of the selection", () => {
+    const onSetConfidence = vi.fn();
+    const onDocKey = vi.fn();
+    document.addEventListener("keydown", onDocKey);
+    const { getByRole, queryByRole } = renderIn(
+      <ElementCard e={el()} dim={false} />,
+      { onSetConfidence },
+    );
+    fireEvent.click(getByRole("button", { name: /Confidence of J1/ }));
+    fireEvent.keyDown(getByRole("button", { name: "Low confidence" }), {
+      key: "Escape",
+    });
+    document.removeEventListener("keydown", onDocKey);
+    expect(queryByRole("button", { name: "Low confidence" })).toBeNull();
+    expect(onSetConfidence).not.toHaveBeenCalled();
+    expect(onDocKey).not.toHaveBeenCalled();
+  });
+
+  it("is a value only where no handler is given", () => {
+    const { container, queryByRole } = renderIn(
+      <ElementCard e={el()} dim={false} />,
+    );
+    expect(queryByRole("button", { name: /Confidence of/ })).toBeNull();
+    expect(value(container).textContent).toBe("Moderate");
+  });
+});
+
+describe("explanations, reworded on the card", () => {
+  const STATE_WITH = {
+    elements: [
+      el(),
+      el({ id: "P1", type: "principle", text: "A principle." }),
+      el({ id: "P2", type: "principle", text: "Another." }),
+    ],
+    relations: [],
+    round: 4,
+  };
+
+  it("rewords a relation's explanation, and can take it away", () => {
+    const onReviseExplanation = vi.fn();
+    const r = rel();
+    const { getByText, getByRole } = renderIn(
+      <RelationCard r={r} dim={false} />,
+      { state: STATE_WITH, onReviseExplanation },
+    );
+    fireEvent.click(getByText("Because."));
+    const field = getByRole("textbox", { name: "Explanation of J1 supports P1" });
+    fireEvent.change(field, { target: { value: "Because of X." } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "Because of X.");
+    fireEvent.click(getByText("Because."));
+    const again = getByRole("textbox", { name: /Explanation of J1/ });
+    fireEvent.change(again, { target: { value: "" } });
+    fireEvent.keyDown(again, { key: "Enter" });
+    // An explanation may be removed, where a statement may not be emptied.
+    expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "");
+  });
+
+  it("offers to add one to an argument that has none", () => {
+    const onReviseExplanation = vi.fn();
+    const rels = ["P1", "P2"].map((from) =>
+      rel({ from, to: "J1", type: "jointly_entails", argumentId: "A1", explanation: "" }),
+    );
+    const { getByText, getByRole } = renderIn(
+      <ArgumentCard rels={rels} dim={false} />,
+      { state: STATE_WITH, onReviseExplanation },
+    );
+    // Marked empty, which is what keeps it out of sight until the card is
+    // hovered or selected (index.css).
+    expect(
+      getByText("Add an explanation").closest(".card-statement").dataset.empty,
+    ).toBe("true");
+    fireEvent.click(getByText("Add an explanation"));
+    const field = getByRole("textbox", {
+      name: "Explanation of the argument P1, P2 to J1",
+    });
+    expect(field.value).toBe("");
+    fireEvent.change(field, { target: { value: "Together they do." } });
+    fireEvent.blur(field);
+    expect(onReviseExplanation).toHaveBeenCalledWith(rels[0], "Together they do.");
+  });
+
+  it("offers nothing to add where no handler is given", () => {
+    const rels = [rel({ to: "J1", type: "entails", argumentId: "A1", explanation: "" })];
+    const { queryByText } = renderIn(<ArgumentCard rels={rels} dim={false} />, {
+      state: STATE_WITH,
+    });
+    expect(queryByText("Add an explanation")).toBeNull();
   });
 });
