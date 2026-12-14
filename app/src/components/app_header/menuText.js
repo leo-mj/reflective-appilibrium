@@ -26,7 +26,10 @@ export const MENU_LABELS = {
   theme: "Dark mode",
   contrast: "High-contrast",
   navBar: "Section nav bar",
-  cards: "Expanded cards",
+  // Sections, not cards: it opens or folds every section of the text panel.
+  // "Expanded cards" it was called, beside a switch that does act on cards.
+  sections: "Open sections",
+  details: "Card details",
   import: "Import",
   textImport: "Import from text",
   merge: "Merge",
@@ -44,17 +47,24 @@ export const MENU_TOOLTIPS = {
   relations: "Adds supports, conflicts and undermines.",
   checker: "Detected arguments are tested for validity; failures are marked.",
   processTags: "Letters marking which merged process each element came from.",
-  resetLayout: "Release every node you have dragged back to the automatic layout.",
-  closeRound: "Make the changes since the last close one round; the next change starts a new one.",
+  resetLayout:
+    "Release every node you have dragged back to the automatic layout.",
+  closeRound:
+    "Make the changes since the last close one round; the next change starts a new one.",
   font: "Includes a face drawn for dyslexic readers.",
   theme: "Dark or light background.",
   contrast: "Stronger node colours, AAA throughout.",
   navBar: "Section links and search, in the text panel.",
-  cards: "Every card in the text panel, open or closed.",
+  sections: "Every section of the text panel, open or folded.",
+  details:
+    "Confidence, origin, step and the rest under each statement; a selected card shows them either way.",
   import: "Read a state back from a file, or an Argdown argument map.",
-  textImport: "Copy a prompt for an LLM to map a text's arguments, then paste its reply.",
-  merge: "Add another exported process or Argdown map to this one, as one step.",
-  mergeSample: "Merge a second sample process into this one, to try the feature.",
+  textImport:
+    "Copy a prompt for an LLM to map a text's arguments, then paste its reply.",
+  merge:
+    "Add another exported process or Argdown map to this one, as one step.",
+  mergeSample:
+    "Merge a second sample process into this one, to try the feature.",
   export: "Write the process out to a file, choosing what goes in.",
   settings: "Home, display options, the model, import and export.",
 };

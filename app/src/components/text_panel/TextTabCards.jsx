@@ -5,7 +5,7 @@
  * @module components/TextTabCards
  */
 
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import { C } from "../../constants/colors.js";
 import {
   CARD_STYLE,
@@ -378,7 +378,6 @@ export function ArgumentCard({ rels, dim }) {
   } = useContext(Ctx);
   const isSel = rels.some((r) => r === selectedRel);
   const conclusionId = rels[0].to;
-  const allNodeIds = [...new Set([...rels.map((r) => r.from), conclusionId])];
   // Revising or withdrawing any premise of an argument acts on all of them
   // (useRelationActions), so a joint argument carries one set of actions, in a
   // header of its own; its rows keep only what is theirs. Buttons on every row
@@ -386,6 +385,18 @@ export function ArgumentCard({ rels, dim }) {
   // one-premise argument has one row, which keeps its buttons as a relation's.
   const joint = rels.length > 1;
   const r0 = rels[0];
+  const premiseIds = rels.map((r) => r.from).sort(sortElementIds);
+  // The statements under the row, in the row's order.
+  const allNodeIds = [...new Set([...premiseIds, conclusionId])];
+  const precludes = r0.type === "precludes" || r0.type === "jointly_precludes";
+  // Plural for premises taken together: "J7 ∧ P6 jointly entail J10".
+  const verb = joint
+    ? precludes
+      ? "jointly preclude"
+      : "jointly entail"
+    : precludes
+      ? "precludes"
+      : "entails";
   // In the card's right-hand column, as on every card. For a joint argument it
   // stands level with the header naming the argument; for a one-premise one,
   // level with its one row.
@@ -393,10 +404,7 @@ export function ArgumentCard({ rels, dim }) {
     <ActionButtons
       label={
         joint
-          ? `Argument actions: ${rels
-              .map((x) => x.from)
-              .sort(sortElementIds)
-              .join(", ")} to ${conclusionId}`
+          ? `Argument actions: ${premiseIds.join(", ")} to ${conclusionId}`
           : undefined
       }
       onRevise={() => onEditRelRequest(r0)}
@@ -432,58 +440,57 @@ export function ArgumentCard({ rels, dim }) {
             Argument · {rels.length} premises
           </div>
         )}
-        {rels.map((r) => (
-          <div
-            key={r.from}
-            // Selecting the relation clears any element selection itself:
-            // `onSelectRel` and `onSelect` are coupled (see useREActions). It
-            // used to call `onSelect(() => null)` after, to undo the selection a
-            // badge in the row had just made — and being coupled, that cleared
-            // the relation it had just selected, so no row ever selected
-            // anything. The badges are inert here now (`RowSelect`).
-            onClick={() =>
-              onSelectRel((prev) => (rels.includes(prev) ? null : r))
-            }
-            style={{
-              ...cardHeader,
-              gap: 5,
-              cursor: "pointer",
-              borderRadius: 4,
-              padding: "2px 4px",
-              margin: "0 -4px 4px",
-              background: isSel ? `${C.border}44` : "transparent",
-            }}
-          >
-            <div style={cardIdentity}>
-              <Badge id={r.from} inert />
-              <RowSelect
-                pressed={isSel}
-                // Premises sorted: the same argument is drawn with them in
-                // another order where it is shown selected, and a name should
-                // not change with where its button happens to be.
-                label={`Select argument: ${rels
-                  .map((x) => x.from)
-                  .sort(sortElementIds)
-                  .join(
-                    ", ",
-                  )} ${rels[0].type.replace("_", " ")} ${conclusionId}`}
-                color={C[rels[0].type] ?? C.jointly_entails}
-              >
-                {rels[0].type === "precludes"
-                  ? "⇒ precludes ⇒"
-                  : rels[0].type === "jointly_precludes"
-                    ? "⇒ jointly precludes ⇒"
-                    : rels[0].type === "entails"
-                      ? "→ entails →"
-                      : "→ jointly entails →"}
-              </RowSelect>
-              <Badge id={r.to} inert />
-            </div>
-            <div style={cardChips(isWide)}>
-              <StatusLabel tag={statusTag(r, state.round)} />
-            </div>
+        {/* One row for the whole argument — "J7 ∧ P6 → jointly entail → J10".
+            A row a premise, each "J7 jointly entails J10", read as separate
+            claims, which a joint step is exactly not: no premise entails the
+            conclusion alone. */}
+        <div
+          // Selecting the relation clears any element selection itself:
+          // `onSelectRel` and `onSelect` are coupled (see useREActions). It
+          // used to call `onSelect(() => null)` after, to undo the selection a
+          // badge in the row had just made — and being coupled, that cleared
+          // the relation it had just selected, so no row ever selected
+          // anything. The badges are inert here now (`RowSelect`).
+          onClick={() =>
+            onSelectRel((prev) => (rels.includes(prev) ? null : r0))
+          }
+          style={{
+            ...cardHeader,
+            gap: 5,
+            cursor: "pointer",
+            borderRadius: 4,
+            padding: "2px 4px",
+            margin: "0 -4px 4px",
+            background: isSel ? `${C.border}44` : "transparent",
+          }}
+        >
+          <div style={cardIdentity}>
+            {premiseIds.map((id, i) => (
+              <Fragment key={id}>
+                {i > 0 && (
+                  <span aria-hidden="true" style={{ color: C.dim }}>
+                    ∧
+                  </span>
+                )}
+                <Badge id={id} inert />
+              </Fragment>
+            ))}
+            <RowSelect
+              pressed={isSel}
+              // Premises sorted, as the row draws them, so a name does not
+              // change with the order the relations happen to be stored in.
+              label={`Select argument: ${premiseIds.join(", ")} ${verb} ${conclusionId}`}
+              color={C[r0.type] ?? C.jointly_entails}
+            >
+              {precludes ? `⇒ ${verb} ⇒` : `→ ${verb} →`}
+            </RowSelect>
+            <Badge id={conclusionId} inert />
           </div>
-        ))}
+          <div style={cardChips(isWide)}>
+            {/* The premises' links are withdrawn and reinstated together. */}
+            <StatusLabel tag={statusTag(r0, state.round)} />
+          </div>
+        </div>
         <div
           style={{
             display: "flex",
@@ -509,8 +516,7 @@ export function ArgumentCard({ rels, dim }) {
                   {index == allNodeIds.length - 1 && (
                     <b>
                       Therefore
-                      {(rels[0].type === "precludes" ||
-                        rels[0].type === "jointly_precludes") && (
+                      {precludes && (
                         <span
                           style={{
                             color: C.jointly_precludes,

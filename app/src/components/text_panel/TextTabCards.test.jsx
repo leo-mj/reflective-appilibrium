@@ -603,6 +603,28 @@ describe("ArgumentCard actions", () => {
     expect(named(container, "Withdraw")).toHaveLength(0);
   });
 
+  it("names a joint argument in one row, its premises together", () => {
+    // Stored P6 first, to show the row sorts them.
+    const { container } = renderIn(<ArgumentCard rels={joint().reverse()} />);
+    const selects = [...container.querySelectorAll("button")].filter((b) =>
+      b.getAttribute("aria-label")?.startsWith("Select argument"),
+    );
+    expect(selects.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Select argument: J7, P6 jointly entail J10",
+    ]);
+    const row = selects[0].parentElement;
+    expect(row.textContent).toBe("J7∧P6→ jointly entail →J10");
+  });
+
+  it("says a joint preclusion in the plural too", () => {
+    const { container } = renderIn(
+      <ArgumentCard
+        rels={joint({ type: "jointly_precludes", status: "active" })}
+      />,
+    );
+    expect(container.textContent).toContain("⇒ jointly preclude ⇒");
+  });
+
   it("gives a one-premise argument its actions without a header", () => {
     const { container } = renderIn(
       <ArgumentCard rels={[rel({ type: "entails", argumentId: "a2" })]} />,

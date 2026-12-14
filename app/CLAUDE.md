@@ -364,15 +364,19 @@ top-right corner, then a rule and the stats under the statement.
   mistake to correct. "↑ Top" sits at `left: 22` to clear it. **It is thin and
   faded until the pointer is over the list** (`.text-panel-scroll` in
   `index.css`: the standard properties, plus `-webkit-` ones for Safari).
-- **The details toggle is the panel bar's** (below), the rule goes with the
-  stats when they are folded, and the gaps between cards are 8px, not 14.
+- **The details toggle is ☰ → Text panel → Card details** (below), the rule
+  goes with the stats when they are folded, and the gaps between cards are
+  8px, not 14.
 - **A joint argument carries one set of actions**, level with the header that
   names it ("Argument · 2 premises"): revising or withdrawing any premise acts
   on the whole argument, and buttons on every premise row read as though one
   could be revised alone. **Withdraw is drawn as quietly as Revise, and not
   red**: the icons tell them apart, a louder Withdraw drew the eye to the one
   action that takes an element out, and a withdrawal is undone by Reinstate —
-  red is kept for what cannot be taken back.
+  red is kept for what cannot be taken back. **And it is named in one row**,
+  "J7 ∧ P6 → jointly entail → J10", premises sorted: a row a premise, each
+  "J7 jointly entails J10", read as claims each premise makes alone, which a
+  joint step is exactly not.
 - **A stat is a caption over a value** (`StatField`), not a bordered chip. A
   chip has to carry its own name inside it — "Confidence: Moderate" — which
   spends the width twice and leaves a row of pills that all look alike to be
@@ -400,11 +404,16 @@ top-right corner, then a rule and the stats under the statement.
   the _list_; per card it took two dozen presses to mean it. It outlives the
   panel too, since leaving the text tab and coming back is not an instruction
   to unfold everything again. The region is hidden with `display` rather than
-  unmounted. **So it is one button, Details, in the panel's bar** beside the
-  search (`NavBar`'s `details`), not one on every card: a per-card toggle that
-  folded every card was the same switch two dozen times over. **The selected
+  unmounted. **So it is one switch, Card details, in ☰ → Text panel**, beside
+  the panel's other settings, not one on every card: a per-card toggle that
+  folded every card was the same switch two dozen times over. It was a
+  "Details" button in the panel's own bar first, beside the search; that bar
+  is ways around the list — section links, search — and this is how the cards
+  are drawn, and hiding the bar (☰ → Section nav bar) took the button with it.
+  The menu reads the store itself, so no prop carries it. **The selected
   card shows its details whatever the fold says**: selecting one is picking it
-  out to look at, which is what the stats are for.
+  out to look at, which is what the stats are for — and why a switch two
+  clicks away is enough.
 - **A revision is announced by the previous-wording panel, not by a stat.** Its
   heading carries the round ("Revised in round 4 · Previous wording"), so a
   `Status: Revised` field beside it would say the same thing twice. Every other

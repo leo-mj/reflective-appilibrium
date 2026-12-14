@@ -29,7 +29,6 @@ import {
 } from "./text_panel/TextTabSections.jsx";
 import { GroupSection } from "./text_panel/TextTabGroupSection.jsx";
 import { NavBar } from "./text_panel/TextTabNavBar.jsx";
-import { useCardDetails, setCardDetails } from "./text_panel/cardDetails.js";
 import { HistoryRoundBanner } from "./text_panel/TextTabPrimitives.jsx";
 import { CoherenceSection } from "./text_panel/CoherenceSection.jsx";
 import { LogSection } from "./text_panel/LogSection.jsx";
@@ -99,7 +98,8 @@ const NAV_SECTIONS = [
   { key: "judgments", label: "J", name: "judgments" },
   { key: "principles", label: "P", name: "principles" },
   { key: "theories", label: "T", name: "theories" },
-  { key: "arguments", label: "Arguments", name: "arguments" },
+  // Cut to fit the bar; the name keeps the word for a screen reader.
+  { key: "arguments", label: "Args", name: "arguments" },
   { key: "relations", label: "Relations", name: "relations" },
   // The user's own filing, before the analysis of it.
   { key: "groups", label: "Groups", name: "groups" },
@@ -168,9 +168,6 @@ export function TextTab({
   const search = searchProp ?? ownSearch;
   const setSearch = onSearch ?? setOwnSearch;
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED_SECTIONS);
-  // The cards' details fold, offered once in the bar: it is one answer for
-  // every card, so a button on each card was the same switch two dozen times.
-  const showDetails = useCardDetails();
   // The scores under each card's "If withdrawn", shared with the card a click
   // on a node pins over the graph.
   const { deltas: withdrawalDeltas, scale: deltaScale } = useWithdrawalDeltas(
@@ -417,10 +414,6 @@ export function TextTab({
             onSearch={setSearch}
             onNavigate={navigateTo}
             isWide={isWide}
-            details={{
-              shown: showDetails,
-              onToggle: () => setCardDetails(!showDetails),
-            }}
           />
         )}
 

@@ -23,6 +23,7 @@ import { TAB_LABELS } from "../constants/tabConstants.jsx";
 import { TOUR_Z } from "./tour/tourZ.js";
 import { EXPORT_SECTIONS } from "../utils/exportMarkdown.js";
 import { PASTED_MAP_OPTIONS } from "../utils/argdownPrompt.js";
+import { setCardDetails } from "./text_panel/cardDetails.js";
 
 afterEach(() => {
   cleanup();
@@ -478,7 +479,8 @@ describe("what closes the menu", () => {
   // Named the same in both layouts: the labels come from one module.
   const SETTINGS = [
     "Section nav bar",
-    "Expanded cards",
+    "Open sections",
+    "Card details",
     "All relations",
     "Dark mode",
     "High-contrast",
@@ -552,7 +554,7 @@ describe("how a setting reports its state", () => {
       { hideNonEntailsRels: true },
     ],
     "Section nav bar": [{ showTabNav: true }, { showTabNav: false }],
-    "Expanded cards": [{ allExpanded: true }, { allExpanded: false }],
+    "Open sections": [{ allExpanded: true }, { allExpanded: false }],
   };
 
   for (const isWide of [true, false]) {
@@ -573,6 +575,27 @@ describe("how a setting reports its state", () => {
         }
       });
     }
+  }
+});
+
+describe("card details", () => {
+  // A setting of how every card is drawn, so it is the menu's, beside the text
+  // panel's other two. It was a button in the panel's own bar, among the ways
+  // around the list — and hiding that bar took it away.
+  afterEach(() => setCardDetails(true));
+
+  for (const isWide of [true, false]) {
+    const layout = isWide ? "wide" : "narrow";
+    it(`is under Text panel, and folds every card (${layout})`, () => {
+      render(<AppHeader {...PROPS} isWide={isWide} />);
+      openSettings();
+      const row = screen.getByText("Card details");
+      expect(row.getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(row);
+      expect(row.getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(row);
+      expect(row.getAttribute("aria-pressed")).toBe("true");
+    });
   }
 });
 

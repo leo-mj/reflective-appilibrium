@@ -223,13 +223,13 @@ export async function chipCounts(page) {
     // The element types are letters on the pills; every other section is a
     // word (TextTab's NAV_SECTIONS). Keyed by letter either way, as the specs
     // have always asked for them.
-    const KEY = { Arguments: "A", Relations: "R", Coherence: "C", Log: "L" };
+    const KEY = { Args: "A", Relations: "R", Coherence: "C", Log: "L" };
     return Object.fromEntries(
       [...document.querySelectorAll("button")]
         .map((b) =>
           b.textContent
             .trim()
-            .match(/^([JPT]|Arguments|Relations|Coherence|Log) \((\d+)\)$/),
+            .match(/^([JPT]|Args|Relations|Coherence|Log) \((\d+)\)$/),
         )
         .filter(Boolean)
         .map((m) => [KEY[m[1]] ?? m[1], Number(m[2])]),
