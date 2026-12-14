@@ -336,6 +336,22 @@ describe("an element card's details", () => {
     expect(container.querySelector('[aria-label="Revise"]')).toBeTruthy();
   });
 
+  it("stays open on the selected card while the rest are folded", () => {
+    // Selecting a card is picking it out to look at.
+    setCardDetails(false);
+    const { container } = renderIn(
+      <>
+        <ElementCard e={el()} dim={false} />
+        <ElementCard e={el({ id: "J2" })} dim={false} />
+      </>,
+      { selected: "J2" },
+    );
+    expect(regions(container).map((r) => r.style.display)).toEqual([
+      "none",
+      "block",
+    ]);
+  });
+
   it("is still folded for a card rendered afterwards", () => {
     // It outlives the panel: leaving the text tab and coming back is not an
     // instruction to unfold everything again.

@@ -12,7 +12,6 @@ import {
   GHOST_BTN_STYLE,
   ICON_BTN_STYLE,
   META_FONT_SIZE,
-  WITHDRAW_BTN_STYLE,
 } from "../../constants/textTabStyles.js";
 import { EditIcon, RevertIcon, WithdrawIcon } from "../Icons.jsx";
 import { Ctx } from "./TextTabContext.js";
@@ -613,15 +612,15 @@ export function HistoryRoundBanner({ historyView }) {
  * Revise, and Withdraw or Reinstate — the only way to withdraw and reinstate,
  * so which of them appears decides whether an item set aside can come back.
  *
+ * Icons in circles, named by `aria-label` and tooltip (see
+ * {@link module:constants/textTabStyles.ICON_BTN_STYLE}). There was a worded
+ * form for the card a click pinned over the graph; that card is the text
+ * panel's own now, so every card wears these.
+ *
  * @param {Object}    props
  * @param {Function}  props.onRevise
  * @param {Function} [props.onWithdraw]
  * @param {Function} [props.onReinstate]
- * @param {boolean}  [props.icons]  Icons in circles, named by `aria-label` and
- *   tooltip — the text cards, whose actions stand in a column of their own
- *   (see {@link module:constants/textTabStyles.ICON_BTN_STYLE}). The graph's
- *   pinned-node card leaves this off: there the buttons are the only thing in
- *   a small popover, and words cost it nothing.
  * @param {string}   [props.label] - The group's name, for a screen reader:
  *   what the buttons act on.
  */
@@ -629,7 +628,6 @@ export function ActionButtons({
   onRevise,
   onWithdraw,
   onReinstate,
-  icons = false,
   label = "Item actions",
 }) {
   return (
@@ -638,63 +636,29 @@ export function ActionButtons({
     <div
       role="group"
       aria-label={label}
-      style={{ display: "flex", gap: icons ? 6 : 4, flexShrink: 0 }}
+      style={{ display: "flex", gap: 6, flexShrink: 0 }}
     >
-      {icons ? (
-        <>
-          <IconAction name="Revise" onClick={onRevise}>
-            <EditIcon size="11px" />
-          </IconAction>
-          {onWithdraw && (
-            // As quiet as Revise: the icons tell the two apart, and a louder
-            // Withdraw on every card drew the eye to the one action that
-            // takes an element out. Not red either, which says final.
-            <IconAction name="Withdraw" onClick={onWithdraw}>
-              <WithdrawIcon size="12px" />
-            </IconAction>
-          )}
-          {onReinstate && (
-            // The text tone of the supports teal: the graph's own fails on
-            // the light panel.
-            <IconAction
-              name="Reinstate"
-              onClick={onReinstate}
-              style={{ borderColor: C.supportsText, color: C.supportsText }}
-            >
-              <RevertIcon size="11px" />
-            </IconAction>
-          )}
-        </>
-      ) : (
-        <>
-          <button
-            onClick={onRevise}
-            className="tap-target"
-            style={GHOST_BTN_STYLE}
-          >
-            Revise
-          </button>
-          {onWithdraw && (
-            <button
-              onClick={onWithdraw}
-              className="tap-target"
-              style={WITHDRAW_BTN_STYLE}
-            >
-              Withdraw
-            </button>
-          )}
-          {onReinstate && (
-            <button
-              onClick={onReinstate}
-              className="tap-target"
-              // The text tone of the supports teal: the graph's own fails as
-              // type on the light panel.
-              style={{ ...GHOST_BTN_STYLE, color: C.supportsText }}
-            >
-              Reinstate
-            </button>
-          )}
-        </>
+      <IconAction name="Revise" onClick={onRevise}>
+        <EditIcon size="11px" />
+      </IconAction>
+      {onWithdraw && (
+        // As quiet as Revise: the icons tell the two apart, and a louder
+        // Withdraw on every card drew the eye to the one action that takes an
+        // element out. Not red either, which says final.
+        <IconAction name="Withdraw" onClick={onWithdraw}>
+          <WithdrawIcon size="12px" />
+        </IconAction>
+      )}
+      {onReinstate && (
+        // The text tone of the supports teal: the graph's own fails on the
+        // light panel.
+        <IconAction
+          name="Reinstate"
+          onClick={onReinstate}
+          style={{ borderColor: C.supportsText, color: C.supportsText }}
+        >
+          <RevertIcon size="11px" />
+        </IconAction>
       )}
     </div>
   );

@@ -23,6 +23,22 @@ export const btn = (active) => ({
 });
 
 /**
+ * The one height of every control in the wide header: the meta-tabs, the
+ * sub-tabs, Text/Graph/Focus, Close round, Undo, ? and ☰. Controls of two
+ * heights side by side read as two rows that failed to line up — the 11px
+ * Text/Graph/Focus switch beside 36px tabs did — and 30px is the meta-tabs'
+ * height, the smallest of what was there.
+ */
+export const WIDE_CONTROL_HEIGHT = 30;
+
+/** {@link btn} at the wide header's one height. */
+export const wideBtn = (active) => ({
+  ...btn(active),
+  height: WIDE_CONTROL_HEIGHT,
+  padding: "0 10px",
+});
+
+/**
  * Centres a header dialog in the window by layout: the box is placed on whole
  * pixels whatever its size. `top: 50%` with `translate(-50%, -50%)` put any box
  * of odd height (or width) on a half pixel, and a transform is not snapped, so
@@ -69,7 +85,11 @@ export const menuDividerStyle = {
  * A block is one element so the tour can ring a whole section rather than pick
  * out single rows.
  */
-export const menuGroupStyle = { display: "flex", flexDirection: "column", gap: 2 };
+export const menuGroupStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 2,
+};
 
 /** Heading over a {@link menuGroupStyle} block. */
 export const menuHeadingStyle = {
@@ -94,7 +114,7 @@ export const metaTabBtn = (active) => ({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  height: 30,
+  height: WIDE_CONTROL_HEIGHT,
   padding: "0 14px",
   boxSizing: "border-box",
   borderRadius: "4px 4px 0 0",

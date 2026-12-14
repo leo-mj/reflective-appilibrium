@@ -54,7 +54,7 @@ import {
   graphEdgeVisuals,
   graphNodeVisuals,
 } from "./graphs_shared/graphRender.jsx";
-import { ActionButtons } from "./text_panel/TextTabPrimitives.jsx";
+import { PinnedElementCard } from "./graphs_shared/PinnedElementCard.jsx";
 import { AddButtonsOverlay } from "./graph/AddButtonsOverlay.jsx";
 import { LogOverlay } from "./history/LogOverlay.jsx";
 import { CtrlSelectionBar } from "./graph/CtrlSelectionBar.jsx";
@@ -99,9 +99,6 @@ const relationEnds = (rel, relations) => {
     : [rel];
   return [...new Set(rels.flatMap((r) => [r.from, r.to]))];
 };
-
-/** Withdrawn and rejected elements offer Reinstate where others offer Withdraw. */
-const isInPlay = (el) => el.status !== "withdrawn" && el.status !== "rejected";
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
@@ -154,6 +151,14 @@ const isInPlay = (el) => el.status !== "withdrawn" && el.status !== "rejected";
  * @param {{ key: number, ids: string[]|null }|null} [props.focus] - Frames a
  *   subset of the graph, or all of it when `ids` is null. Driven by the guided
  *   tour, which zooms to whatever its current section is talking about.
+ * @param {Object|null} [props.weights] - The simulation weights, for the
+ *   withdrawal scores on a pinned element's card.
+ * @param {function}    [props.onShowInText] - Brings the text panel out beside
+ *   the graph. Given, a click selecting a node calls it and pins no card over
+ *   the canvas — analyze mode at wide widths, where the panel shows the
+ *   selected element's card at its head. Left out where the panel could only
+ *   replace the graph (an assist tab's companion, a phone), which keep the
+ *   pinned card.
  * @returns {React.ReactElement}
  */
 export function Graph({
@@ -181,6 +186,8 @@ export function Graph({
   equilibriumPreview,
   focus,
   search = "",
+  weights = null,
+  onShowInText = null,
 }) {
   const containerRef = useRef();
   const dims = useContainerDims(containerRef);
@@ -188,8 +195,9 @@ export function Graph({
   // so cannot hook for itself.
   const palette = usePalette();
   const [tooltip, setTooltip] = useState(null);
-  // Clicking a node pins its tooltip open with the same actions the text tab
-  // offers. It takes precedence over the hover tooltip until dismissed.
+  // Clicking a node pins the text panel's card for it, where the panel cannot
+  // stand beside the graph (see `onShowInText`). It takes precedence over the
+  // hover tooltip until dismissed.
   const [pinned, setPinned] = useState(null);
   // It is opened by a click that selects, and goes when the selection does —
   // Escape included, which clears the selection from outside the canvas.
@@ -298,17 +306,18 @@ export function Graph({
 
   // What lights up and what fades: see `utils/graphView.js`.
   const query = search.trim();
-  const { highlightedIds, selectedArgRelSet, dimNode, dimEdge } = graphHighlights({
-    groups: groupsOf(state),
-    selected,
-    selectedRel,
-    ctrlArgNodes,
-    displayEls,
-    displayRels,
-    toSourceRel,
-    query,
-    elementById: stateElementById,
-  });
+  const { highlightedIds, selectedArgRelSet, dimNode, dimEdge } =
+    graphHighlights({
+      groups: groupsOf(state),
+      selected,
+      selectedRel,
+      ctrlArgNodes,
+      displayEls,
+      displayRels,
+      toSourceRel,
+      query,
+      elementById: stateElementById,
+    });
 
   // What is drawn goes over what is held: edge geometry and hit-testing look
   // their endpoints up in this map, so a collapsed group has to be in it, and
@@ -516,6 +525,15 @@ export function Graph({
         onToggleGroup?.(el.id, false);
         return;
       }
+      // Where the text panel can stand beside the graph, a click shows the
+      // element there — the panel puts a selection's card at its head — and
+      // pins nothing over the canvas: the window was that card a second time.
+      // `selected` is still the selection from before this click, so a click
+      // letting a node go does not open the panel.
+      if (onShowInText) {
+        if (el && selected !== el.id) onShowInText();
+        return;
+      }
       // Clicking the pinned node again closes it, matching how selection toggles.
       setPinned((prev) =>
         !el || prev?.el?.id === el.id
@@ -661,32 +679,23 @@ export function Graph({
           <StatementToggle on={statements} onToggle={toggleStatements} />
         }
         tooltip={pinnedNode ?? tooltip}
-        tooltipActions={
-          // Nothing for a group: revising and withdrawing are things you do to
-          // a claim, and what you can do to a group is on its chip already.
+        // The text panel's own card, selected, so a node selected here shows
+        // what its card shows when selected there. Not for a group: it is a
+        // lid, not a claim, and what can be done to one is on its chip.
+        tooltipBody={
           pinnedNode &&
           pinnedNode.el.type !== "group" && (
-            <ActionButtons
-              onRevise={() => {
-                onEditRequest?.(pinnedNode.el.id);
-                setPinned(null);
-              }}
-              onWithdraw={
-                isInPlay(pinnedNode.el)
-                  ? () => {
-                      onWithdrawRequest?.(pinnedNode.el.id);
-                      setPinned(null);
-                    }
-                  : null
-              }
-              onReinstate={
-                isInPlay(pinnedNode.el)
-                  ? null
-                  : () => {
-                      onReinstate?.(pinnedNode.el.id);
-                      setPinned(null);
-                    }
-              }
+            <PinnedElementCard
+              state={state}
+              id={pinnedNode.el.id}
+              hiddenLegendKeys={hiddenLegendKeys}
+              search={search}
+              weights={weights}
+              onSelect={onSelect}
+              onEditRequest={onEditRequest}
+              onWithdrawRequest={onWithdrawRequest}
+              onReinstate={onReinstate}
+              onDone={() => setPinned(null)}
             />
           )
         }

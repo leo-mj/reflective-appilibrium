@@ -11,7 +11,11 @@
 
 import { C } from "../../constants/colors.js";
 import { usePalette } from "../../hooks/useTheme.js";
-import { boundaryDistance, edgeDashArray, arrowGeometry } from "../../utils/graphHelpers.js";
+import {
+  boundaryDistance,
+  edgeDashArray,
+  arrowGeometry,
+} from "../../utils/graphHelpers.js";
 
 /**
  * Renders a directed edge as a line + arrowhead polygon.

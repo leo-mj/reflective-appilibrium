@@ -15,4 +15,8 @@ export { PulseRing, NodeRing, GraphNode, ProcessTag } from "./GraphNode.jsx";
 export { CardBackground, CardBackgrounds } from "./StatementCard.jsx";
 export { RelationLabel } from "./RelationLabel.jsx";
 export { GroupHull, GraphGroupNode } from "./GraphGroup.jsx";
-export { StatementToggle, GraphCanvas, OffscreenIndicators } from "./GraphCanvas.jsx";
+export {
+  StatementToggle,
+  GraphCanvas,
+  OffscreenIndicators,
+} from "./GraphCanvas.jsx";

@@ -69,7 +69,9 @@ describe.each(MODALS)("the %s modal", (_, Modal, title) => {
     fireEvent.click(opener);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(opener);
-    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
+      true,
+    );
   });
 
   // The item that opened it went with the menu, so the focus used to land on
@@ -98,7 +100,11 @@ function Header({ Modal = PrivacyModal, onAppEscape = () => {} }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const burger = useRef(null);
-  useMenuEscape({ open: menuOpen, onClose: () => setMenuOpen(false), buttonRef: burger });
+  useMenuEscape({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    buttonRef: burger,
+  });
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape" && !e.defaultPrevented) onAppEscape();
@@ -124,7 +130,11 @@ function Header({ Modal = PrivacyModal, onAppEscape = () => {} }) {
           </button>
         </div>
       )}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} returnFocusTo={burger} />
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        returnFocusTo={burger}
+      />
     </>
   );
 }

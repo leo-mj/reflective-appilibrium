@@ -243,8 +243,8 @@ function graphSections() {
       title: "Revising the graph",
       body: [
         byLayout(
-          "Click any node to modify it: revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
-          "Tap any node to modify it: revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
+          "Click any node to bring up its card, where you can revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
+          "Tap any node to bring up its card, where you can revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
         ),
         "The principle below was added in round 2 and withdrawn in round 3, once it turned out to conflict with judgments its owner was far more sure of.",
         byLayout(
@@ -439,7 +439,7 @@ function chromeSections({ isSample, backendEnabled }) {
       title: "History",
       body: [
         byLayout(
-          "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or when you press Close round beside the heading.",
+          "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or when you press Close round beside Undo.",
           "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or with Close round in the ☰ menu.",
         ),
       ],

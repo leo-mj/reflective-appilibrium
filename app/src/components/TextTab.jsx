@@ -4,7 +4,8 @@
  */
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { scoreChanges, scorePerRound } from "../utils/simulateRethonClient.js";
+import { scorePerRound } from "../utils/simulateRethonClient.js";
+import { useWithdrawalDeltas } from "../hooks/useWithdrawalDeltas.js";
 import { RoundScoresChart } from "./graphs_shared/RoundScoresChart.jsx";
 import {
   ARGUMENT_RELATION_TYPES,
@@ -13,7 +14,6 @@ import {
 import { BACKEND_ENABLED } from "../config.js";
 import { C } from "../constants/colors.js";
 import { groupsOf } from "../utils/groupUtils.js";
-import { withdrawalScale } from "../utils/withdrawalScale.js";
 import { useTextTabData } from "../hooks/useTextTabData.js";
 import { useActiveSection } from "../hooks/useActiveSection.js";
 import { Ctx } from "./text_panel/TextTabContext.js";
@@ -171,68 +171,12 @@ export function TextTab({
   // The cards' details fold, offered once in the bar: it is one answer for
   // every card, so a button on each card was the same switch two dozen times.
   const showDetails = useCardDetails();
-  /**
-   * @type {[Record<string,{delta_account:number,delta_systematicity:number}|null>|null, Function]}
-   * null = not yet computed
-   */
-  const [withdrawalDeltas, setWithdrawalDeltas] = useState(null);
-
-  // Recompute withdrawal deltas whenever active/revised J/P/T elements or
-  // their argument relations change. Stable string key avoids spurious fires.
-  const withdrawalKey = useMemo(
-    () =>
-      [
-        ...state.elements
-          .filter(
-            (e) =>
-              (e.status === "active" || e.status === "revised") &&
-              (e.type === "judgment" ||
-                e.type === "principle" ||
-                e.type === "theory"),
-          )
-          .map((e) => `${e.id}:${e.status}`),
-        `rels:${
-          state.relations.filter((r) => ARGUMENT_RELATION_TYPES.has(r.type))
-            .length
-        }`,
-      ]
-        .sort()
-        .join(","),
-    [state.elements, state.relations],
+  // The scores under each card's "If withdrawn", shared with the card a click
+  // on a node pins over the graph.
+  const { deltas: withdrawalDeltas, scale: deltaScale } = useWithdrawalDeltas(
+    state,
+    weights,
   );
-
-  // Quantised, so it holds still while the numbers move under it — see
-  // {@link module:utils/withdrawalScale}.
-  const deltaScale = useMemo(
-    () => withdrawalScale(withdrawalDeltas),
-    [withdrawalDeltas],
-  );
-
-  useEffect(() => {
-    // Nothing to score at round 0, and the server refuses an empty element
-    // list (422) — History arrives there on every visit.
-    if (!BACKEND_ENABLED || state.elements.length === 0) return;
-    let cancelled = false;
-    scoreChanges(state, true, weights).then((result) => {
-      if (cancelled || !result) return;
-      setWithdrawalDeltas(
-        Object.fromEntries(
-          result.withdrawal_deltas.map((d) => [
-            d.element_id,
-            d.delta_account != null
-              ? {
-                  delta_account: d.delta_account,
-                  delta_systematicity: d.delta_systematicity,
-                }
-              : null,
-          ]),
-        ),
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [withdrawalKey, weights]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [roundScores, setRoundScores] = useState(null);
   const [roundScoresLoading, setRoundScoresLoading] = useState(false);

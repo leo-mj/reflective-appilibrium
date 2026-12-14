@@ -73,7 +73,9 @@ export function SimulateScoresChart({ scores, current }) {
   const labelSize = containerWidth > 0 ? 11 * (W / containerWidth) : 9;
 
   // Auto-range y to the actual data with a little padding.
-  const allValues = points.flatMap((d) => SCORE_SERIES.map(({ key }) => d[key]));
+  const allValues = points.flatMap((d) =>
+    SCORE_SERIES.map(({ key }) => d[key]),
+  );
   const dataMin = Math.min(...allValues);
   const dataMax = Math.max(...allValues);
   const pad = Math.max((dataMax - dataMin) * 0.15, 0.02);
@@ -92,7 +94,8 @@ export function SimulateScoresChart({ scores, current }) {
       .curve(curveMonotoneX)(points);
 
   const allSteps = points.map((p) => p.step);
-  const labelEvery = allSteps.length <= 10 ? 1 : Math.ceil(allSteps.length / 10);
+  const labelEvery =
+    allSteps.length <= 10 ? 1 : Math.ceil(allSteps.length / 10);
   const yTicks = scaleLinear().domain([yMin, yMax]).ticks(4);
   const fmtY = (v) => String(+v.toFixed(2));
   // Step 0 has no scores and so no place on the axis; the marker waits for
@@ -111,7 +114,9 @@ export function SimulateScoresChart({ scores, current }) {
 
     let minDist = Infinity;
     let best = null;
-    for (const { key, label, color } of SCORE_SERIES.filter((s) => !hiddenSeries.has(s.key))) {
+    for (const { key, label, color } of SCORE_SERIES.filter(
+      (s) => !hiddenSeries.has(s.key),
+    )) {
       for (const d of points) {
         const dist = Math.hypot(xScale(d.step) - svgX, yScale(d[key]) - svgY);
         if (dist < minDist) {
@@ -154,13 +159,20 @@ export function SimulateScoresChart({ scores, current }) {
           {yTicks.map((t) => (
             <g key={t}>
               <line
-                x1={0} x2={iW} y1={yScale(t)} y2={yScale(t)}
-                stroke={C.border} strokeWidth={0.5}
+                x1={0}
+                x2={iW}
+                y1={yScale(t)}
+                y2={yScale(t)}
+                stroke={C.border}
+                strokeWidth={0.5}
               />
               <text
-                x={-4} y={yScale(t)}
-                textAnchor="end" dominantBaseline="middle"
-                fill={C.dim} fontSize={labelSize}
+                x={-4}
+                y={yScale(t)}
+                textAnchor="end"
+                dominantBaseline="middle"
+                fill={C.dim}
+                fontSize={labelSize}
               >
                 {fmtY(t)}
               </text>
@@ -170,8 +182,10 @@ export function SimulateScoresChart({ scores, current }) {
           {/* The step the graph is showing */}
           {current != null && markerX != null && (
             <line
-              x1={markerX} x2={markerX}
-              y1={0} y2={iH}
+              x1={markerX}
+              x2={markerX}
+              y1={0}
+              y2={iH}
               stroke={C.supports}
               strokeWidth={1}
               strokeDasharray="3,2"
@@ -215,7 +229,8 @@ export function SimulateScoresChart({ scores, current }) {
             idx % labelEvery === 0 ? (
               <text
                 key={s}
-                x={xScale(s)} y={iH + 13}
+                x={xScale(s)}
+                y={iH + 13}
                 textAnchor="middle"
                 fill={s === current ? C.supportsText : C.dim}
                 fontWeight={s === current ? "bold" : "normal"}
@@ -245,13 +260,23 @@ export function SimulateScoresChart({ scores, current }) {
             zIndex: 10,
           }}
         >
-          <span style={{ color: tooltip.color, fontWeight: "bold" }}>{tooltip.label}</span>{" "}
+          <span style={{ color: tooltip.color, fontWeight: "bold" }}>
+            {tooltip.label}
+          </span>{" "}
           <span style={{ color: C.text }}>{tooltip.value.toFixed(3)}</span>
         </div>
       )}
 
       {/* Legend */}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11, color: C.dim }}>
+      <div
+        style={{
+          display: "flex",
+          gap: 10,
+          flexWrap: "wrap",
+          fontSize: 11,
+          color: C.dim,
+        }}
+      >
         {SCORE_SERIES.map(({ key, label, tooltip, color, width }) => {
           const hidden = hiddenSeries.has(key);
           return (
@@ -268,7 +293,14 @@ export function SimulateScoresChart({ scores, current }) {
                 }}
               >
                 <svg width={14} height={4} style={{ flexShrink: 0 }}>
-                  <line x1={0} y1={2} x2={14} y2={2} stroke={color} strokeWidth={width * 2} />
+                  <line
+                    x1={0}
+                    y1={2}
+                    x2={14}
+                    y2={2}
+                    stroke={color}
+                    strokeWidth={width * 2}
+                  />
                 </svg>
                 {label}
               </span>

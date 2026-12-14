@@ -33,7 +33,10 @@ let fetchMock;
 
 beforeEach(() => {
   fetchMock = vi.fn(() =>
-    Promise.resolve({ ok: true, json: () => Promise.resolve({ base_urls: [] }) }),
+    Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ base_urls: [] }),
+    }),
   );
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -126,7 +129,9 @@ describe("when BYOK is available", () => {
   it("looks up which providers the server already has keys for", () => {
     open();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toContain("/api/llm/configured-providers");
+    expect(fetchMock.mock.calls[0][0]).toContain(
+      "/api/llm/configured-providers",
+    );
   });
 });
 
@@ -156,7 +161,11 @@ describe("which providers are offered", () => {
   it("moves a saved Ollama choice to one a hosted backend accepts", () => {
     sessionStorage.setItem(
       "llmSettings",
-      JSON.stringify({ apiKey: "ollama", baseUrl: "http://localhost:11434/v1", model: "qwen3" }),
+      JSON.stringify({
+        apiKey: "ollama",
+        baseUrl: "http://localhost:11434/v1",
+        model: "qwen3",
+      }),
     );
     flags.deployment = "hosted";
     open();
@@ -188,7 +197,9 @@ describe("choosing a model", () => {
 
   const modelField = () => document.querySelector("input[list]");
   const suggestions = () =>
-    [...document.querySelectorAll("#llm-model-suggestions option")].map((o) => o.value);
+    [...document.querySelectorAll("#llm-model-suggestions option")].map(
+      (o) => o.value,
+    );
 
   it("starts with no model chosen and nothing suggested", () => {
     open();
@@ -205,14 +216,20 @@ describe("choosing a model", () => {
     );
     expect(document.body.textContent).toContain("Key accepted");
     expect(button("Save").disabled).toBe(true);
-    const listCall = fetchMock.mock.calls.find(([u]) => u.includes("/api/llm/models"));
+    const listCall = fetchMock.mock.calls.find(([u]) =>
+      u.includes("/api/llm/models"),
+    );
     expect(listCall[1].headers["x-api-key"]).toBe("sk-live");
   });
 
   it("lists them on opening when a key is already saved for the provider", async () => {
     sessionStorage.setItem(
       "llmSettings",
-      JSON.stringify({ apiKey: "sk-saved", baseUrl: "https://api.openai.com/v1", model: "older-model" }),
+      JSON.stringify({
+        apiKey: "sk-saved",
+        baseUrl: "https://api.openai.com/v1",
+        model: "older-model",
+      }),
     );
     open();
     expect(modelField().value).toBe("older-model");
@@ -273,13 +290,19 @@ describe("choosing a model", () => {
     await waitFor(() =>
       expect(document.body.textContent).toContain("401: Incorrect API key"),
     );
-    expect(document.body.textContent).not.toContain("may not be one that chats");
+    expect(document.body.textContent).not.toContain(
+      "may not be one that chats",
+    );
   });
 
   it("keeps the saved key when only the model changes", async () => {
     sessionStorage.setItem(
       "llmSettings",
-      JSON.stringify({ apiKey: "sk-saved", baseUrl: "https://api.openai.com/v1", model: "older-model" }),
+      JSON.stringify({
+        apiKey: "sk-saved",
+        baseUrl: "https://api.openai.com/v1",
+        model: "older-model",
+      }),
     );
     open();
     fireEvent.change(modelField(), { target: { value: "newest-model" } });

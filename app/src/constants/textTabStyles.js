@@ -22,25 +22,11 @@ export const GHOST_BTN_STYLE = {
 };
 
 /**
- * Withdraw: outlined, in the panel's own ink. It used to be a filled red, and
- * red says destructive and final — but a withdrawal is undone by Reinstate, and
- * withdrawing is the method working, a judgment earning its place by surviving
- * revision. Red is kept for what cannot be taken back. A step louder than
- * Revise (text colour and a stronger border against dim), so the two are not
- * confused at a glance.
- */
-export const WITHDRAW_BTN_STYLE = {
-  ...GHOST_BTN_STYLE,
-  border: `1px solid ${C.dim}`,
-  color: C.text,
-};
-
-/**
  * A text card's action, as an icon in a circle — the shape the assist tabs'
  * Accept, Reject and Modify already have, so acting on a card and acting on a
  * suggestion look like one family. Applied by
- * {@link module:components/text_panel/TextTabPrimitives.ActionButtons} with
- * `icons`; the name is the button's `aria-label` and its tooltip.
+ * {@link module:components/text_panel/TextTabPrimitives.ActionButtons}; the
+ * name is the button's `aria-label` and its tooltip.
  *
  * Icons rather than words because they stand over the end of a card's first
  * line, and "Revise Withdraw" in words would cover a third of a narrow panel's. 26px clears WCAG 2.2's 24px target; a touch pointer

@@ -3,14 +3,16 @@
  *
  * A round is a run of steps (stateUtils, "Steps and rounds"). The workflow
  * closes one as each iteration completes; this is for a reader working without
- * it, or who wants to mark a point in the middle of one. Beside the heading
- * that shows the round, rather than in the menu, since the heading is where a
- * reader looks for what round it is.
+ * it, or who wants to mark a point in the middle of one. In the wide header,
+ * the only one it is in, beside Undo and Redo: the three act on the record of
+ * the process, closing a round grouping its steps and the other two moving
+ * through them. It stood by the heading before, apart from them.
  * @module components/app_header/CloseRoundButton
  */
 
 import { C } from "../../constants/colors.js";
 import { Tooltip } from "../Tooltip.jsx";
+import { WIDE_CONTROL_HEIGHT } from "./appHeaderStyles.js";
 
 /**
  * @param {Object}   props
@@ -40,7 +42,10 @@ export function CloseRoundButton({ round, enabled, onClose }) {
           color: enabled ? C.supportsText : C.dim,
           cursor: enabled ? "pointer" : "not-allowed",
           fontSize: 11,
-          padding: "2px 8px",
+          // The wide header's one control height, as every button in its row.
+          height: WIDE_CONTROL_HEIGHT,
+          boxSizing: "border-box",
+          padding: "0 10px",
           whiteSpace: "nowrap",
           flexShrink: 0,
         }}

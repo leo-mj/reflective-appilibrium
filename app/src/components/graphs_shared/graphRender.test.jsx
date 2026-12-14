@@ -67,9 +67,9 @@ describe("historyEdgeVisuals", () => {
 
   it("greys a joint argument when any premise is gone", () => {
     const group = [rel({ from: "J1" }), rel({ from: "J2" })];
-    expect(historyEdgeVisuals(group[0], new Set(["J2"]), 5, group).isWithdrawn).toBe(
-      true,
-    );
+    expect(
+      historyEdgeVisuals(group[0], new Set(["J2"]), 5, group).isWithdrawn,
+    ).toBe(true);
   });
 
   it("greys a joint argument when one of its relations is withdrawn", () => {
@@ -93,7 +93,9 @@ describe("historyNodeVisuals", () => {
   });
 
   it("rings a node added this round, but not a withdrawn one", () => {
-    expect(historyNodeVisuals(el, NONE, new Set(["J1"]), 2).children).not.toBeNull();
+    expect(
+      historyNodeVisuals(el, NONE, new Set(["J1"]), 2).children,
+    ).not.toBeNull();
     expect(
       historyNodeVisuals(el, new Set(["J1"]), new Set(["J1"]), 2).children,
     ).toBeNull();
@@ -110,7 +112,19 @@ describe("graphNodeVisuals, while a simulation plays", () => {
   };
   const rings = (preview) => {
     const { container } = render(
-      <svg>{graphNodeVisuals(principle, new Set(), () => false, null, null, null, preview).children}</svg>,
+      <svg>
+        {
+          graphNodeVisuals(
+            principle,
+            new Set(),
+            () => false,
+            null,
+            null,
+            null,
+            preview,
+          ).children
+        }
+      </svg>,
     );
     return [...container.querySelectorAll("[stroke]")].map((n) => ({
       stroke: n.getAttribute("stroke"),

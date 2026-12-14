@@ -13,9 +13,16 @@ import {
   TAB_LABELS,
   TAB_TOOLTIPS,
 } from "../../constants/tabConstants.jsx";
-import { btn, metaTabBtn, inlineDividerStyle } from "./appHeaderStyles.js";
+import {
+  btn,
+  wideBtn,
+  metaTabBtn,
+  inlineDividerStyle,
+} from "./appHeaderStyles.js";
 import { SettingsMenuItems } from "./SettingsMenuItems.jsx";
 
+/** The app's mark: under the control height, so it does not set the row's. */
+const LOGO_HEIGHT = 28;
 /** The ☰ menu card's padding. */
 const MENU_PAD = 6;
 /**
@@ -160,54 +167,64 @@ export function AppHeaderWide({
           marginBottom: 6,
         }}
       >
+        {/* One line, every item centred on it: a two-line title block beside
+            controls aligned to another edge is what made an earlier one-row
+            header read as half-aligned. */}
         <div
-          style={{ minWidth: 0, display: "flex", alignItems: "centre", gap: 5 }}
+          style={{
+            minWidth: 0,
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginRight: 12,
+          }}
         >
-          <a
-            href="https://www.tuhh.de/ethics/welcome"
-            target="_blank"
-            rel="noopener noreferrer"
+          {/* The app's own mark alone. The institute's logo stood beside it and
+              is kept for the home page, where the project is introduced; in
+              the working header it was a second badge to read past. */}
+          {/* Decorative: the page title names the app. */}
+          <img
+            src="favicon.svg"
+            alt=""
+            style={{ height: LOGO_HEIGHT, flexShrink: 0 }}
+          />
+          {/* The question the process is about is the heading, with where it
+              stands beside it. The app's name was the heading, which the mark
+              and the page title already say. */}
+          <h1
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              gap: 8,
+              minWidth: 0,
+              margin: 0,
+              fontSize: 15,
+              fontWeight: "bold",
+            }}
           >
-            <img
-              src="ieit_logo.svg"
-              alt="Institute for Ethics in IT, TU Hamburg"
-              style={{ height: 36 }}
-            />
-          </a>
-          {/* Decorative: the app is already named in the heading beside it. */}
-          <img src="favicon.svg" alt="" style={{ height: 36 }} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <h1
-                style={{
-                  fontSize: 16,
-                  fontWeight: "bold",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  margin: 0,
-                }}
-              >
-                {/* Round first: it is the unit of the method. The step counts
-                    changes, and is what History and the cards are stamped in. */}
-                Reflective Equilibrium — Round {round} · Step {step}
-              </h1>
-              {onCloseRound && (
-                <CloseRoundButton
-                  round={round}
-                  enabled={canCloseRound}
-                  onClose={onCloseRound}
-                />
-              )}
-            </div>
-            {/* Ringed by the tour when it introduces the question. */}
-            <div data-tutorial="topic">
-              <TopicLabel
-                topic={topic}
-                style={{ fontSize: 14, color: C.dim, marginTop: 2 }}
-              />
-            </div>
-          </div>
+            {/* Ringed by the tour when it introduces the question. Gives way
+                first when the row is short, its tooltip having the rest. */}
+            <span
+              data-tutorial="topic"
+              style={{ display: "block", minWidth: 0 }}
+            >
+              <TopicLabel topic={topic} />
+            </span>
+            {/* Round first: it is the unit of the method. The step counts
+                changes, and is what History and the cards are stamped in. */}
+            <span
+              style={{
+                fontSize: 13,
+                fontWeight: "normal",
+                color: C.dim,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+            >
+              Round {round} · Step {step}
+            </span>
+          </h1>
         </div>
 
         <div
@@ -239,7 +256,7 @@ export function AppHeaderWide({
                     // "graphFull" is the graph's own full-screen state. It is
                     // still the graph, so Graph stays lit — and clicking it is
                     // a second way back out of full screen.
-                    ...btn(
+                    ...wideBtn(
                       assistSidePanel === value ||
                         (value === "graph" && assistSidePanel === "graphFull"),
                     ),
@@ -261,26 +278,39 @@ export function AppHeaderWide({
             </div>
           )}
 
+          {/* What acts on the record of the process, together: closing a
+              round groups the steps taken, undo and redo move through them.
+              Close round stood by the heading, apart from the other two. */}
+          {onCloseRound && (
+            <CloseRoundButton
+              round={round}
+              enabled={canCloseRound}
+              onClose={onCloseRound}
+            />
+          )}
+
+          {/* Icons only, both: the pair is read together, and the word on one
+              and not the other made them look like two kinds of button. The
+              name a screen reader gets is on aria-label, the rest in the
+              tooltip. */}
           <Tooltip text="Undo the last change. Ctrl+Z.">
             <button
               data-tutorial="btn-undo"
               onClick={onUndo}
               disabled={!canUndo}
-              style={{ ...btn(false), opacity: canUndo ? 1 : 0.4 }}
+              aria-label="Undo"
+              style={{ ...wideBtn(false), opacity: canUndo ? 1 : 0.4 }}
             >
-              ↩ Undo
+              ↩
             </button>
           </Tooltip>
 
-          {/* Icon-only: the pair is read together, and spelling out "Redo"
-              beside "Undo" costs more of the bar than it earns. The label the
-              screen reader gets is on aria-label. */}
           <Tooltip text="Redo the undone change. Ctrl+Shift+Z.">
             <button
               onClick={onRedo}
               disabled={!canRedo}
               aria-label="Redo"
-              style={{ ...btn(false), opacity: canRedo ? 1 : 0.4 }}
+              style={{ ...wideBtn(false), opacity: canRedo ? 1 : 0.4 }}
             >
               ↪
             </button>
@@ -289,7 +319,9 @@ export function AppHeaderWide({
           <div style={inlineDividerStyle} />
 
           <Tooltip
-            text={tourActive ? "Close the guided tour." : "Start the guided tour."}
+            text={
+              tourActive ? "Close the guided tour." : "Start the guided tour."
+            }
           >
             <button
               onClick={onStartStepper}
@@ -297,7 +329,7 @@ export function AppHeaderWide({
                 tourActive ? "Close the tour" : "Start the step-by-step tour"
               }
               style={{
-                ...btn(false),
+                ...wideBtn(false),
                 color: C.dim,
                 fontWeight: "bold",
                 fontSize: 13,
@@ -318,7 +350,7 @@ export function AppHeaderWide({
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Settings menu"
                 aria-expanded={menuOpen}
-                style={{ ...btn(menuOpen), border: `1px solid ${C.text}` }}
+                style={{ ...wideBtn(menuOpen), border: `1px solid ${C.text}` }}
               >
                 ☰
               </button>
@@ -438,7 +470,7 @@ export function AppHeaderWide({
               <button
                 data-tutorial={`tab-${t}`}
                 onClick={() => setTab(t)}
-                style={btn(tab === t)}
+                style={wideBtn(tab === t)}
               >
                 {TAB_ICONS[t]}
                 {TAB_LABELS[t]}
@@ -464,7 +496,7 @@ export function AppHeaderWide({
                 <button
                   onClick={onStopWorkflow}
                   style={{
-                    ...btn(false),
+                    ...wideBtn(false),
                     color: C.conflicts,
                     borderColor: C.conflicts,
                   }}
@@ -475,7 +507,7 @@ export function AppHeaderWide({
                 <button
                   data-tutorial="btn-workflow"
                   onClick={onStartWorkflow}
-                  style={{ ...btn(false), color: C.supports }}
+                  style={{ ...wideBtn(false), color: C.supports }}
                 >
                   ▶ Start Workflow
                 </button>

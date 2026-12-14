@@ -20,9 +20,7 @@ import { tooltipText } from "../tooltipTestUtils.js";
 
 afterEach(cleanup);
 
-const labels = (c) =>
-  [...c.querySelectorAll("button")].map((b) => b.textContent.trim());
-/** The buttons' accessible names, for the icon form, which has no words. */
+/** The buttons' accessible names: they are icons, with no words on them. */
 const names = (c) =>
   [...c.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 
@@ -35,7 +33,7 @@ describe("ActionButtons", () => {
         onReinstate={null}
       />,
     );
-    expect(labels(container)).toEqual(["Revise", "Withdraw"]);
+    expect(names(container)).toEqual(["Revise", "Withdraw"]);
   });
 
   it("offers reinstate, not withdraw, for one that is out", () => {
@@ -46,12 +44,12 @@ describe("ActionButtons", () => {
         onReinstate={() => {}}
       />,
     );
-    expect(labels(container)).toEqual(["Revise", "Reinstate"]);
+    expect(names(container)).toEqual(["Revise", "Reinstate"]);
   });
 
   it("shows revise alone when neither is available", () => {
     const { container } = render(<ActionButtons onRevise={() => {}} />);
-    expect(labels(container)).toEqual(["Revise"]);
+    expect(names(container)).toEqual(["Revise"]);
   });
 
   it("calls the handler it was given", () => {
@@ -59,21 +57,16 @@ describe("ActionButtons", () => {
     const { container } = render(
       <ActionButtons onRevise={() => {}} onReinstate={onReinstate} />,
     );
-    fireEvent.click(
-      [...container.querySelectorAll("button")].find(
-        (b) => b.textContent.trim() === "Reinstate",
-      ),
-    );
+    fireEvent.click(container.querySelector('[aria-label="Reinstate"]'));
     expect(onReinstate).toHaveBeenCalledTimes(1);
   });
 
-  // The text cards' form: icons in circles, in a column of their own. The
-  // graph's pinned-node card keeps the words.
+  // Icons in circles, on every card: the graph's pinned card, the last to
+  // carry the words, is the text panel's own card now.
   describe("icons", () => {
     const render3 = () =>
       render(
         <ActionButtons
-          icons
           onRevise={() => {}}
           onWithdraw={() => {}}
           onReinstate={() => {}}
@@ -124,7 +117,7 @@ describe("CardActions", () => {
   const wrapper = (props = {}) =>
     render(
       <CardActions {...props}>
-        <ActionButtons icons onRevise={() => {}} />
+        <ActionButtons onRevise={() => {}} />
       </CardActions>,
     ).container.firstElementChild;
 

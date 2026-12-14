@@ -119,6 +119,54 @@ describe("narrow menu tab filtering", () => {
   });
 });
 
+describe("the wide header", () => {
+  // Controls of two heights side by side read as rows that failed to line up:
+  // the Text/Graph/Focus switch beside taller tabs was one of the faults that
+  // sank an earlier header.
+  for (const tab of ["graph", "elicitJudgments"]) {
+    it(`gives every control one height (${tab})`, () => {
+      render(
+        <AppHeader
+          {...PROPS}
+          tab={tab}
+          step={7}
+          onCloseRound={noop}
+          canCloseRound
+        />,
+      );
+      const heights = new Set(
+        [...document.querySelectorAll("button")].map((b) => b.style.height),
+      );
+      expect([...heights]).toEqual(["30px"]);
+    });
+  }
+
+  it("keeps Close round with Undo and Redo, all three icons but Close round", () => {
+    render(<AppHeader {...PROPS} onCloseRound={noop} canCloseRound />);
+    const undo = screen.getByRole("button", { name: "Undo" });
+    const redo = screen.getByRole("button", { name: "Redo" });
+    const close = screen.getByRole("button", { name: "Close round" });
+    // Undo wears no word, as Redo wears none.
+    expect(undo.textContent).toBe("↩");
+    expect(redo.textContent).toBe("↪");
+    // One group, and not by the heading any more.
+    expect(undo.parentElement.contains(close)).toBe(true);
+    expect(undo.parentElement.contains(redo)).toBe(true);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.parentElement.contains(close)).toBe(false);
+  });
+
+  it("is headed by the question, with the round and step beside it", () => {
+    render(<AppHeader {...PROPS} step={7} />);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toBe(`${PROPS.topic}Round 3 · Step 7`);
+    // The tour rings the topic inside it.
+    expect(h1.querySelector('[data-tutorial="topic"]').textContent).toBe(
+      PROPS.topic,
+    );
+  });
+});
+
 describe("simulation weights", () => {
   // They steer the Simulate tab alone and are set there, beside the result
   // they shape. The ☰ menu held a second way to the same state.
@@ -158,12 +206,16 @@ describe("export", () => {
       openMenu();
       fireEvent.click(screen.getByRole("button", { name: /Export/ }));
       expect(onDownload).not.toHaveBeenCalled();
-      expect(screen.getByRole("group", { name: "Sections to export" })).toBeTruthy();
+      expect(
+        screen.getByRole("group", { name: "Sections to export" }),
+      ).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
       expect(onDownload).toHaveBeenCalledTimes(1);
       expect([...onDownload.mock.calls[0][0]]).toContain("history");
-      expect(screen.queryByRole("group", { name: "Sections to export" })).toBeNull();
+      expect(
+        screen.queryByRole("group", { name: "Sections to export" }),
+      ).toBeNull();
     });
 
     it(`downloads the .argdown file from the same dialog (${layout})`, () => {
@@ -180,10 +232,14 @@ describe("export", () => {
       );
       openMenu();
       fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Download .argdown" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Download .argdown" }),
+      );
       expect(onDownloadArgdown).toHaveBeenCalledTimes(1);
       expect(onDownload).not.toHaveBeenCalled();
-      expect(screen.queryByRole("group", { name: "Sections to export" })).toBeNull();
+      expect(
+        screen.queryByRole("group", { name: "Sections to export" }),
+      ).toBeNull();
     });
   }
 });
@@ -373,9 +429,7 @@ describe("merge", () => {
       />,
     );
     fireEvent.click(screen.getAllByText("☰")[0]);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Merge" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     expect(await screen.findByText("Merge “Promises”?")).not.toBeNull();
     expect(onPrepareMerge.mock.calls[0][0].name).toBe(
       "sample-process-climate-duties.md",
@@ -841,7 +895,8 @@ describe("the two layouts agree", () => {
 describe("Import from text", () => {
   // A pasted map goes the way a picked .argdown file goes, but is read before
   // "replace?" is asked, so a reply that does not parse keeps the paste open.
-  const MAP = "```argdown\n===\ntitle: Lying\n===\n\n[A]: Never lie. #principle\n```";
+  const MAP =
+    "```argdown\n===\ntitle: Lying\n===\n\n[A]: Never lie. #principle\n```";
   const open = () => {
     fireEvent.click(screen.getByLabelText("Settings menu"));
     fireEvent.click(screen.getByText("Import from text"));
@@ -885,7 +940,9 @@ describe("Import from text", () => {
     );
     open();
     paste(MAP);
-    fireEvent.click(screen.getByRole("radio", { name: "Merge into this process" }));
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Merge into this process" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
     await vi.waitFor(() => expect(onPrepareMerge).toHaveBeenCalled());
     expect(onPrepareMerge.mock.calls[0][1]).toBe(PASTED_MAP_OPTIONS);
@@ -893,11 +950,15 @@ describe("Import from text", () => {
 
   it("asks before replacing an open process, and only once the map reads", async () => {
     const onImportFile = vi.fn(async () => {});
-    render(<AppHeader {...PROPS} hasExistingState onImportFile={onImportFile} />);
+    render(
+      <AppHeader {...PROPS} hasExistingState onImportFile={onImportFile} />,
+    );
     open();
     paste("(1) [b]: Premise\n----\n");
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/syntax error/i);
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /syntax error/i,
+    );
     expect(screen.queryByText("Replace session?")).toBeNull();
 
     paste(MAP);

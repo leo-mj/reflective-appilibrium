@@ -25,7 +25,7 @@ export function applyFont(fontId) {
 /** @param {{ open: boolean, onClose: () => void, returnFocusTo?: { current: HTMLElement|null } }} props */
 export function FontSettingsModal({ open, onClose, returnFocusTo }) {
   const [fontId, setFontId] = useState(
-    () => localStorage.getItem("fontId") ?? "system"
+    () => localStorage.getItem("fontId") ?? "system",
   );
 
   const titleId = useId();
@@ -91,7 +91,9 @@ export function FontSettingsModal({ open, onClose, returnFocusTo }) {
             </button>
           ))}
         </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}
+        >
           <button onClick={onClose} style={{ ...btn(false), color: C.dim }}>
             Done
           </button>

@@ -10,7 +10,10 @@
 /** @import { REElement } from '../../types.js' */
 
 import { C, TRANSITION } from "../../constants/colors.js";
-import { GROUP_LABEL_METRICS, groupLabelLines } from "../../utils/groupUtils.js";
+import {
+  GROUP_LABEL_METRICS,
+  groupLabelLines,
+} from "../../utils/groupUtils.js";
 
 /**
  * The colours a group is drawn in.

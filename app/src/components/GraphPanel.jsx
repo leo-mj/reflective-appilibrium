@@ -183,6 +183,7 @@ export function GraphPanel({
   historyUnit = "step",
   onHistoryUnitChange,
   historyState = null,
+  onShowInText = null,
 }) {
   const [useDummyAssist, setUseDummyAssist] = useState(false);
   // The public site's ordinary first state: the build has the LLM features, the
@@ -336,6 +337,8 @@ export function GraphPanel({
               equilibriumPreview={equilibriumPreview}
               focus={focus}
               search={search}
+              weights={weights}
+              onShowInText={onShowInText}
             />
           )}
           {/* Over the empty canvas, centred, and taking no pointer but its own:

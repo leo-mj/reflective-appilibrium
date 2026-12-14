@@ -75,7 +75,10 @@ async function requestModels(provider, key) {
     const res = await fetch(`${BACKEND_URL}/api/llm/models`, { headers });
     if (res.ok) return { ok: true, models: (await res.json()).models ?? [] };
     // The provider's own words, as for the connection test below.
-    return { ok: false, message: unwrapDetail(await res.text()) || `Error ${res.status}` };
+    return {
+      ok: false,
+      message: unwrapDetail(await res.text()) || `Error ${res.status}`,
+    };
   } catch (err) {
     return { ok: false, message: err.message };
   }
@@ -472,7 +475,9 @@ export function LLMSettingsModal({ open, onClose, returnFocusTo }) {
           >
             {testStatus.message}
             {testStatus.hint && (
-              <div style={{ color: C.dim, marginTop: 4 }}>{testStatus.hint}</div>
+              <div style={{ color: C.dim, marginTop: 4 }}>
+                {testStatus.hint}
+              </div>
             )}
           </div>
         )}

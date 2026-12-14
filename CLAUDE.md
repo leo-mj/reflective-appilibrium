@@ -214,7 +214,7 @@ Two units, decided in issue #36 (its third alternative):
   `state.roundEnds` lists the last step of each closed round, ascending; the
   steps after the last one are the open round, numbered one past them. A round
   closes **as a workflow iteration completes** (`advanceWorkflow` in `REState`)
-  or **by hand** — Close round beside the wide header's heading, ☰ on a phone —
+  or **by hand** — Close round beside Undo in the wide header, ☰ on a phone —
   and only once something has changed in it (`canCloseRound`). Closing one is an
   undo step, but takes no step and writes no log entry: it records how the
   changes are grouped, not a change.

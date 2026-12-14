@@ -54,7 +54,8 @@ function privacySections({ backend, capabilities }) {
   if (!capabilities.loaded) {
     kept = "Checking what this server keeps…";
   } else if (!capabilities.reachable) {
-    kept = "The server could not be reached, so what it keeps could not be checked.";
+    kept =
+      "The server could not be reached, so what it keeps could not be checked.";
   } else {
     kept =
       "Nothing on disk. " +
@@ -142,12 +143,16 @@ export function PrivacyModal({ open, onClose, returnFocusTo }) {
             >
               {heading}
             </h3>
-            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: C.dim }}>
+            <p
+              style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: C.dim }}
+            >
               {text}
             </p>
           </section>
         ))}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}
+        >
           <button onClick={onClose} style={{ ...btn(false), color: C.dim }}>
             Done
           </button>

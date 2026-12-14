@@ -329,11 +329,29 @@ top-right corner, then a rule and the stats under the statement.
   pointer was not on; under the badge, badge and icons stood about 54px, so
   every one- or two-line card grew to that height. Every statement starts at
   one left edge (`cardGrid`).
-- **They are icons** (`ActionButtons`' `icons`: pencil, bar, back-arrow), 26px
+- **They are icons** (`ActionButtons`: pencil, bar, back-arrow), 26px
   circles in the shape of the assist tabs' Accept/Reject/Modify, named by
   `aria-label` and tooltip. In words they would cover a third of a narrow
-  panel's line. The graph's pinned-node card keeps the words, being a popover
-  with nothing else in it. E2E finds them by role and name, never by text.
+  panel's line. There is no worded form any more: the graph's pinned card was
+  its last user, and is this card now (below). E2E finds them by role and
+  name, never by text.
+- **A node clicked on the graph shows this card.** In analyze mode at wide
+  widths the click brings the text panel out beside the graph — out of full
+  screen, if it was folded away — where the selection's card heads the list
+  (`onShowInText`); nothing is pinned over the canvas, which only repeated
+  that card. Where the panel could only *replace* the graph — an assist tab's
+  companion, a phone — and while the tour runs, which decides itself whether
+  the panel is on screen, the graph pins this same card instead
+  (`PinnedElementCard`, in `NodeTooltip`'s `body`), selected — details open
+  whatever the fold says, actions shown — so selecting an element shows the
+  same thing on the canvas as in the panel. It was a summary of its own, which left out the process,
+  coverage, group, withdrawal scores and sources. Being the panel's card it
+  needs the panel's context, which `PinnedElementCard` builds from the same
+  pieces `TextTab` does: badge colours from `useElementBadges`, coverage from
+  `panelCovers`, and the scores from `useWithdrawalDeltas`, which both share —
+  one request while both are on screen, one slot so a coarse key cannot hand
+  back an older state's numbers. It closes once any of its actions is used. A
+  hover still shows the short summary: a glance, not a selection.
 - **They show on the card being worked on**: under the pointer, holding the
   focus, or selected (`.text-card` with `data-selected`, `.card-actions`, in
   `index.css`), and always where there is no hover. Faded with `opacity`
@@ -384,7 +402,9 @@ top-right corner, then a rule and the stats under the statement.
   to unfold everything again. The region is hidden with `display` rather than
   unmounted. **So it is one button, Details, in the panel's bar** beside the
   search (`NavBar`'s `details`), not one on every card: a per-card toggle that
-  folded every card was the same switch two dozen times over.
+  folded every card was the same switch two dozen times over. **The selected
+  card shows its details whatever the fold says**: selecting one is picking it
+  out to look at, which is what the stats are for.
 - **A revision is announced by the previous-wording panel, not by a stat.** Its
   heading carries the round ("Revised in round 4 · Previous wording"), so a
   `Status: Revised` field beside it would say the same thing twice. Every other
@@ -462,6 +482,31 @@ Two things to know before adding one:
 A test cannot read a `title` any more: `components/tooltipTestUtils.js` has
 `tooltipText(node)`, which hovers, waits out the delay and returns what the
 portal says.
+
+## The wide header
+
+Two rows in every mode: the question, with the round and step beside it, then
+the tabs. It is about 75px; the heading used to be "Reflective Equilibrium —
+Round 3 · Step 7" over the topic on a line of its own, at about 94px.
+
+- **The question is the `h1`**, the round and step a dimmer span inside it —
+  e2e reads the step from the `h1`. The app's name was the heading, which the
+  mark and the page title already say. The institute's logo is on the home
+  page only (`ieit_logo.svg`, still in `public/`). `TopicLabel` is spans
+  drawn as blocks so that it may sit in a heading.
+- **Close round stands with Undo and Redo**, the three acting on the record
+  of the process; it stood by the heading, apart from them. Undo is an icon,
+  as Redo is, named "Undo" by `aria-label` — e2e finds it by that name.
+- **One control height, `WIDE_CONTROL_HEIGHT` (30px)**, for every button in
+  both rows (`wideBtn`), Close round included; the app's mark is 28px so it
+  does not set the row's. `AppHeader.test.jsx` holds every button to it.
+- **Two things were tried and dropped.** One row, with the title beside the
+  tabs and Assist's sub-tabs on a row of their own: the title block sat
+  half-aligned against the tabs, the Text/Graph/Focus switch was a smaller
+  height than them, the sub-tabs ended up across the screen from Assist, and
+  the graph moved down on entering Assist. A rail of tabs down the left edge was
+  mocked up and saved about 50px of height for 88px of the graph's width; not
+  built. Whatever comes next keeps one header height in every mode.
 
 ## The ☰ menu
 
@@ -934,9 +979,10 @@ lands on the border.
   is still over the card's outline: growing moves the card to the end of the
   drawing, and moving a node under the pointer is reported as leaving it.
   `e2e/statement-cards.spec.js` covers both under the `mobile` project. The
-  pinned details card **leaves out the statement** (`NodeTooltip`, on `el.card`),
-  the card beside it already showing it; status, earlier wording, reason,
-  confidence, origin and the actions stay. **Every hovered card answers with a heavier border** (`hovered`
+  card a click pins, where one is pinned (see "Text panel cards"), is the text
+  panel's whole element card, statement included — it used to leave the statement out here, the canvas card already
+  showing it, but a selection shows the same card wherever it is made (see
+  "Text panel cards"). **Every hovered card answers with a heavier border** (`hovered`
   on the card, 2.5px against 1.5), grown or not: one whose statement already
   fits used to do nothing at all under the pointer.
 

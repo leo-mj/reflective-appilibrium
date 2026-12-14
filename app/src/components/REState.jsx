@@ -629,6 +629,12 @@ export default function REState({
           // a tab of its own, with nothing beside it to reclaim.
           onToggleFullscreen={isWide ? () => setShowText((s) => !s) : null}
           fullscreenHides="text panel"
+          // A node clicked shows its element in the text panel, brought back
+          // beside the graph if it was folded away. Not when narrow, where the
+          // panel would replace the graph: the graph pins its card instead.
+          // Nor during the tour, which decides itself whether the panel is on
+          // screen — a click there would bring out nothing.
+          onShowInText={isWide && !wideTour ? () => setShowText(true) : null}
         />
       )}
     </div>

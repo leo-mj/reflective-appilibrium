@@ -58,7 +58,18 @@ export {
 
 // ─── Element card ─────────────────────────────────────────────────────────────
 
-export function ElementCard({ e, dim }) {
+/**
+ * An element's card: the text panel's, and the one a click on a node pins over
+ * the graph (`PinnedElementCard`), so that selecting an element shows the same
+ * thing wherever it is selected from.
+ *
+ * @param {Object}  props
+ * @param {Object}  props.e
+ * @param {boolean} props.dim
+ * @param {boolean} [props.framed=true] - Drawn as one of a list, with a rule
+ *   under it and room before the next. Off for a card standing alone.
+ */
+export function ElementCard({ e, dim, framed = true }) {
   const {
     state,
     pCovers,
@@ -99,7 +110,7 @@ export function ElementCard({ e, dim }) {
       className="text-card"
       data-selected={selected === e.id || undefined}
       style={{
-        ...CARD_STYLE,
+        ...(framed && CARD_STYLE),
         opacity: dim ? 0.4 : isW || isR ? 0.55 : 1,
         borderLeft: `3px solid ${color}`,
         paddingLeft: 10,
@@ -134,7 +145,6 @@ export function ElementCard({ e, dim }) {
       </div>
       <CardActions fade>
         <ActionButtons
-          icons
           onRevise={() => onEditRequest(e.id)}
           onWithdraw={!isW && !isR ? () => onWithdrawRequest(e.id) : null}
           onReinstate={isW || isR ? () => onReinstate(e.id) : null}
@@ -144,14 +154,16 @@ export function ElementCard({ e, dim }) {
           card is one the reader is coming back to, and unmounting would drop
           what is inside it — the citation links among other things. The rule
           above the stats goes with them: folded, there is nothing to divide.
-          Folded from the text panel's bar, for every card at once. Under the
-          statement's column, so the rule starts where the statement does. */}
+          Folded from the text panel's bar, for every card at once — except the
+          selected one, which is the card the reader has picked out to look at.
+          Under the statement's column, so the rule starts where the statement
+          does. */}
       <div
         data-card-details
         style={{
           ...cardDivider,
           gridColumn: "2 / -1",
-          display: showDetails ? "block" : "none",
+          display: showDetails || selected === e.id ? "block" : "none",
         }}
       >
         <div style={cardStats}>
@@ -379,7 +391,6 @@ export function ArgumentCard({ rels, dim }) {
   // level with its one row.
   const actions = (
     <ActionButtons
-      icons
       label={
         joint
           ? `Argument actions: ${rels
@@ -674,7 +685,6 @@ export function RelationCard({ r, dim }) {
           badges, which sit 2px into their row. */}
       <CardActions top={2}>
         <ActionButtons
-          icons
           onRevise={() => onEditRelRequest(r)}
           onWithdraw={
             r.status !== "withdrawn" ? () => onWithdrawRelRequest(r) : null
