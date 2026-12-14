@@ -31,6 +31,7 @@ import {
 } from "./dropdownTestUtils.js";
 import { ADD_BAR_PRESETS } from "../../constants/tabConstants.jsx";
 import { AddBar } from "./AddBar.jsx";
+import { tooltipText } from "../tooltipTestUtils.js";
 import { ADD_BAR_MIN_HEIGHT } from "./addPanelShared.js";
 import { HEIGHT_CAP } from "../../hooks/useAddBarSize.js";
 
@@ -967,7 +968,12 @@ describe("writing an argument out", () => {
     const onAddNewArgument = openWrite({
       elements: [
         ...ELEMENTS.slice(0, 2),
-        { id: "P1", type: "principle", status: "active", text: "Keep promises." },
+        {
+          id: "P1",
+          type: "principle",
+          status: "active",
+          text: "Keep promises.",
+        },
       ],
     });
     fireEvent.click(screen.getByText("+ premise"));
@@ -1018,7 +1024,9 @@ describe("writing an argument out", () => {
     fireEvent.click(screen.getByText("Argument"));
     expect(screen.getByRole("textbox", { name: "Premise 1" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Write" }).getAttribute("aria-pressed"),
+      screen
+        .getByRole("button", { name: "Write" })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
   });
 
@@ -1120,12 +1128,17 @@ describe("the add bar's filled buttons", () => {
 describe("AddBar resizing", () => {
   afterEach(() => localStorage.removeItem("addBarSize"));
 
-  const bar = (container) => container.querySelector('[data-tutorial="add-bar"]');
+  const bar = (container) =>
+    container.querySelector('[data-tutorial="add-bar"]');
 
   it("offers a handle per movable edge on the strip", () => {
     renderBar();
-    expect(screen.getByRole("separator", { name: "Resize add bar height" })).toBeTruthy();
-    expect(screen.getByRole("separator", { name: "Resize add bar width" })).toBeTruthy();
+    expect(
+      screen.getByRole("separator", { name: "Resize add bar height" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("separator", { name: "Resize add bar width" }),
+    ).toBeTruthy();
   });
 
   it("offers none on the phone sheet, which sizes itself", () => {
@@ -1135,13 +1148,17 @@ describe("AddBar resizing", () => {
 
   it("resizes from the keyboard and remembers what it was left at", () => {
     const { container } = renderBar();
-    const handle = screen.getByRole("separator", { name: "Resize add bar height" });
+    const handle = screen.getByRole("separator", {
+      name: "Resize add bar height",
+    });
     fireEvent.keyDown(handle, { key: "ArrowUp" });
 
     // In px on the bar, where the dragged height is the floor it may not fall
     // below rather than the size it is held at.
     expect(bar(container).style.minHeight).toMatch(/^min\(\d+px, /);
-    expect(JSON.parse(localStorage.getItem("addBarSize")).height).toBeGreaterThan(0);
+    expect(
+      JSON.parse(localStorage.getItem("addBarSize")).height,
+    ).toBeGreaterThan(0);
   });
 
   it("ignores the arrow keys the edge cannot answer for", () => {
@@ -1155,7 +1172,9 @@ describe("AddBar resizing", () => {
 
   it("double-click puts both axes back to the stylesheet's own sizing", () => {
     const { container } = renderBar();
-    const handle = screen.getByRole("separator", { name: "Resize add bar height" });
+    const handle = screen.getByRole("separator", {
+      name: "Resize add bar height",
+    });
     fireEvent.keyDown(handle, { key: "ArrowUp" });
     fireEvent.doubleClick(handle);
 
@@ -1177,7 +1196,10 @@ describe("AddBar resizing", () => {
   // out from under them. Past the dragged height the top edge moves up instead,
   // and past the cap the bar scrolls rather than reaching under the window.
   it("opens at the size the last drag left it, as a floor", () => {
-    localStorage.setItem("addBarSize", JSON.stringify({ height: 240, width: 500 }));
+    localStorage.setItem(
+      "addBarSize",
+      JSON.stringify({ height: 240, width: 500 }),
+    );
     const { container } = renderBar();
     expect(bar(container).style.minHeight).toBe(floorOf(240));
     expect(bar(container).style.height).toBe("");
@@ -1205,8 +1227,9 @@ describe("AddBar resizing", () => {
 
   it("keeps a floor under the text field for the bar to grow by", () => {
     const { container } = renderBar();
-    expect(parseInt(container.querySelector("textarea").style.minHeight, 10))
-      .toBeGreaterThan(0);
+    expect(
+      parseInt(container.querySelector("textarea").style.minHeight, 10),
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -1218,11 +1241,11 @@ describe("AddBar resizing", () => {
 describe("minimising the bar", () => {
   afterEach(() => localStorage.removeItem("addBarSize"));
 
-  const bar = (container) => container.querySelector('[data-tutorial="add-bar"]');
+  const bar = (container) =>
+    container.querySelector('[data-tutorial="add-bar"]');
   const minimise = () =>
     screen.getByRole("button", { name: "Minimise the add bar" });
-  const restore = () =>
-    screen.getByRole("button", { name: /^Show add bar/ });
+  const restore = () => screen.getByRole("button", { name: /^Show add bar/ });
 
   it("folds the form away, leaving the way back", () => {
     const { container } = renderBar();
@@ -1239,9 +1262,25 @@ describe("minimising the bar", () => {
     renderBar();
     fireEvent.click(screen.getByText("Argument"));
     fireEvent.click(minimise());
-    // In the button's own name, not beside it: the strip is one target, and
-    // what it says is what a screen reader reads out.
-    expect(restore().textContent).toContain("argument");
+    // In the button's own name: the strip is one target, and what it says is
+    // what a screen reader reads out.
+    expect(restore().getAttribute("aria-label")).toContain("argument");
+  });
+
+  it("shows the chevron alone, words being what the chevron already says", () => {
+    renderBar();
+    fireEvent.click(minimise());
+    expect(restore().textContent).toBe("▴");
+  });
+
+  it("says anywhere on the strip what it does, and which tab it brings back", () => {
+    // The whole strip's tooltip, not only the chevron's — opened where the
+    // pointer is (Tooltip.test.jsx), not over the middle of the window.
+    renderBar();
+    fireEvent.click(minimise());
+    expect(tooltipText(restore())).toBe("Show the add bar (element)");
+    // The button keeps its own name; the tooltip does not replace it.
+    expect(restore().getAttribute("aria-label")).toBe("Show add bar · element");
   });
 
   it("is one target across the whole strip, not a chevron to aim at", () => {

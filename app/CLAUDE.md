@@ -309,16 +309,52 @@ A guided RE mode where all elements and argument relations are pre-populated fro
 ## Text panel cards
 
 A card is the claim first and everything said about it second, and the layout
-says so: the id badge and the two action buttons on one line, the statement
-under them, a rule, and then the stats. `text_panel/TextTabCards.jsx` builds
-them out of the primitives in `TextTabPrimitives.jsx`.
+says so: the id badge and the statement beside it, the actions over the card's
+top-right corner, then a rule and the stats under the statement.
+`text_panel/TextTabCards.jsx` builds them out of the primitives in
+`TextTabPrimitives.jsx`.
 
-- **A joint argument carries one set of actions**, in a header row of its own
-  ("Argument · 2 premises"): revising or withdrawing any premise acts on the
-  whole argument, and buttons on every premise row read as though one could be
-  revised alone. A one-premise argument and a relation keep theirs on the row.
-  **Withdraw is outlined, not red**: it is undone by Reinstate and is the
-  method at work, and red is kept for what cannot be taken back.
+- **The claim is the largest type on the card**: `CONTENT_FONT_SIZE` (13px)
+  for statements, premises, explanations and earlier wordings;
+  `META_FONT_SIZE` (11px) for the stats and scores. The claim was 11, a notch
+  under the chrome, to fit more cards; the room comes from the chrome now.
+- **The actions stand over the card's top-right corner** (`CardActions`), the
+  same place on every card — element, relation and argument alike — and take
+  no width: the statement runs the card's full width, and shown, they cover
+  the end of its first line, over a soft edge of the panel's ground (`fade`,
+  element cards; a relation's first row is badges, often tinted by
+  selection). Three placements came before it and were dropped: floated
+  beside the text, they stood somewhere different on every card; in a column
+  of their own, that column stood about 66px empty beside every card the
+  pointer was not on; under the badge, badge and icons stood about 54px, so
+  every one- or two-line card grew to that height. Every statement starts at
+  one left edge (`cardGrid`).
+- **They are icons** (`ActionButtons`' `icons`: pencil, bar, back-arrow), 26px
+  circles in the shape of the assist tabs' Accept/Reject/Modify, named by
+  `aria-label` and tooltip. In words they would cover a third of a narrow
+  panel's line. The graph's pinned-node card keeps the words, being a popover
+  with nothing else in it. E2E finds them by role and name, never by text.
+- **They show on the card being worked on**: under the pointer, holding the
+  focus, or selected (`.text-card` with `data-selected`, `.card-actions`, in
+  `index.css`), and always where there is no hover. Faded with `opacity`
+  rather than removed, so nothing moves when they appear and the keyboard
+  still reaches them — which is what `:focus-within` needs to bring them back.
+  The wrapper is what fades, soft edge and all.
+- **The list's scrollbar is on the left**, by `direction: rtl` on the scroll
+  box and `ltr` on a wrapper just inside it — a browser puts the scrollbar on
+  the side text starts from, and there is no other way to move it. Not a bidi
+  mistake to correct. "↑ Top" sits at `left: 22` to clear it. **It is thin and
+  faded until the pointer is over the list** (`.text-panel-scroll` in
+  `index.css`: the standard properties, plus `-webkit-` ones for Safari).
+- **The details toggle is the panel bar's** (below), the rule goes with the
+  stats when they are folded, and the gaps between cards are 8px, not 14.
+- **A joint argument carries one set of actions**, level with the header that
+  names it ("Argument · 2 premises"): revising or withdrawing any premise acts
+  on the whole argument, and buttons on every premise row read as though one
+  could be revised alone. **Withdraw is drawn as quietly as Revise, and not
+  red**: the icons tell them apart, a louder Withdraw drew the eye to the one
+  action that takes an element out, and a withdrawal is undone by Reinstate —
+  red is kept for what cannot be taken back.
 - **A stat is a caption over a value** (`StatField`), not a bordered chip. A
   chip has to carry its own name inside it — "Confidence: Moderate" — which
   spends the width twice and leaves a row of pills that all look alike to be
@@ -346,7 +382,9 @@ them out of the primitives in `TextTabPrimitives.jsx`.
   the _list_; per card it took two dozen presses to mean it. It outlives the
   panel too, since leaving the text tab and coming back is not an instruction
   to unfold everything again. The region is hidden with `display` rather than
-  unmounted.
+  unmounted. **So it is one button, Details, in the panel's bar** beside the
+  search (`NavBar`'s `details`), not one on every card: a per-card toggle that
+  folded every card was the same switch two dozen times over.
 - **A revision is announced by the previous-wording panel, not by a stat.** Its
   heading carries the round ("Revised in round 4 · Previous wording"), so a
   `Status: Revised` field beside it would say the same thing twice. Every other
@@ -374,8 +412,9 @@ them out of the primitives in `TextTabPrimitives.jsx`.
   ones. The scale is named in each bar's `title`, there being no visible axis.
 - **Which way is good news is said in words**: a delta is the score *without*
   the element minus the score now, so orange (+) means the position would
-  score higher without it and teal (−) that it earns its place. One caption at
-  the top of the panel says so, and each bar's hover text says it again.
+  score higher without it and teal (−) that it earns its place. Each bar's
+  hover text says so, and the tour does; a caption at the top of the panel
+  said it too and was dropped as a line spent on what the bars already say.
   **Two hover texts a row**: the bar and number say what the change means;
   the measure's name says what the measure is (`labelTitle`, from
   `SCORE_MEASURES`).
@@ -414,6 +453,11 @@ Two things to know before adding one:
   text when the child has no visible text of its own and no label already. A
   trigger whose visible text is a symbol — `×`, `✕` — counts as text to it, so
   those keep their own `aria-label` beside the tooltip.
+- **A trigger as wide as the window wants `atPointer`**, which opens the box
+  where the pointer came to rest along it rather than over its middle. The
+  collapsed add bar's strip is one: centred, its tooltip stood most of a
+  screen from the pointer. Near the window's foot the box opens above its
+  trigger (`ROOM_BELOW`), whatever the trigger.
 
 A test cannot read a `title` any more: `components/tooltipTestUtils.js` has
 `tooltipText(node)`, which hovers, waits out the delay and returns what the
@@ -939,10 +983,11 @@ tab change and a reload; a bar that came back on its own would not be worth
 folding away. Two rules the collapsed strip is built on: it **hides the bar
 without clearing it**, so a half-written statement is still there on the way back;
 and the strip is **one target**, the whole line being the button rather than a
-24px chevron on a line, with the visible words as its accessible name (WCAG 2.5.3
-— an `aria-label` of its own would have broken exactly that). The chevron is
-`aria-hidden`, and the lit tab rides in the name, since which form is folded away
-is what decides whether to open it.
+24px chevron on a line. **It shows the ▴ alone**: "Show add bar · element"
+beside it said in words what the chevron in the corner says. Having no words,
+it takes its name from an `aria-label` ("Show add bar · element"), the chevron
+being `aria-hidden`; the lit tab rides in the name and the tooltip, since which
+form is folded away is what decides whether to open it.
 
 **The bar is sized by its contents between two bounds, and the dragged height is
 the floor rather than the size.** Its controls grow — an argument taking on

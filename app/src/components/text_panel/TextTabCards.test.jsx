@@ -5,7 +5,7 @@
 // arrived, and what has since happened to it. These tests pin that order, the
 // status-dependent styling that goes with it, and the fold that hides the lot.
 import { vi, describe, it, expect, afterEach } from "vitest";
-import { render, fireEvent, cleanup } from "@testing-library/react";
+import { render, fireEvent, cleanup, act } from "@testing-library/react";
 
 import { Ctx } from "./TextTabContext.js";
 import { setCardDetails } from "./cardDetails.js";
@@ -210,8 +210,8 @@ describe("ElementCard metadata order", () => {
       />,
     );
     expect(container.textContent).toContain("Withdrawn: Too broad");
-    const body = [...container.querySelectorAll("div")].find((d) =>
-      d.textContent.startsWith("Torturing"),
+    const body = [...container.querySelectorAll("div")].find(
+      (d) => d.textContent === "Torturing is wrong.",
     );
     expect(body.style.textDecoration).toBe("line-through");
   });
@@ -237,7 +237,7 @@ describe("ElementCard metadata order", () => {
     // is not one of the actions this is about.
     const actions = container.querySelector('[role="group"]');
     const labels = [...actions.querySelectorAll("button")].map((b) =>
-      b.textContent.trim(),
+      b.getAttribute("aria-label"),
     );
     expect(labels).toEqual(["Revise", "Reinstate"]);
   });
@@ -299,7 +299,9 @@ describe("an element that belongs to a group", () => {
 // ─── The details fold ─────────────────────────────────────────────────────────
 
 describe("an element card's details", () => {
-  const toggle = (container) => container.querySelector("[aria-expanded]");
+  const regions = (container) => [
+    ...container.querySelectorAll("[data-card-details]"),
+  ];
 
   // The store outlives a render, being the panel's preference rather than a
   // card's own state, so each test has to put it back.
@@ -307,38 +309,31 @@ describe("an element card's details", () => {
 
   it("opens showing them, the stats being most of what a card says", () => {
     const { container } = renderIn(<ElementCard e={el()} dim={false} />);
-    expect(toggle(container).getAttribute("aria-expanded")).toBe("true");
-    expect(toggle(container).textContent).toContain("Hide details");
+    expect(regions(container)[0].style.display).toBe("block");
   });
 
-  it("hides them on a press, leaving the claim and the buttons", () => {
+  // The fold is the panel bar's, one switch for every card; a button on each
+  // card was the same switch two dozen times.
+  it("carries no toggle of its own", () => {
     const { container } = renderIn(<ElementCard e={el()} dim={false} />);
-    fireEvent.click(toggle(container));
-    expect(toggle(container).getAttribute("aria-expanded")).toBe("false");
-    expect(toggle(container).textContent).toContain("Show details");
-    // Folded with `display`, so the region is still in the tree.
-    const region = container.querySelector(
-      `#${toggle(container).getAttribute("aria-controls")}`,
-    );
-    expect(region.style.display).toBe("none");
-    expect(container.textContent).toContain("Torturing is wrong.");
+    expect(container.querySelector("[aria-expanded]")).toBeNull();
   });
 
-  // One answer for the whole panel: folding is how a reader says they want to
-  // read a list, and per card it took two dozen presses to mean it.
-  it("folds every card in the list, not just the one pressed", () => {
+  it("folds every card at once, leaving the claim and the buttons", () => {
     const { container } = renderIn(
       <>
         <ElementCard e={el()} dim={false} />
         <ElementCard e={el({ id: "J2" })} dim={false} />
       </>,
     );
-    const toggles = [...container.querySelectorAll("[aria-expanded]")];
-    fireEvent.click(toggles[0]);
-    expect(toggles.map((t) => t.getAttribute("aria-expanded"))).toEqual([
-      "false",
-      "false",
+    act(() => setCardDetails(false));
+    // Folded with `display`, so the regions are still in the tree.
+    expect(regions(container).map((r) => r.style.display)).toEqual([
+      "none",
+      "none",
     ]);
+    expect(container.textContent).toContain("Torturing is wrong.");
+    expect(container.querySelector('[aria-label="Revise"]')).toBeTruthy();
   });
 
   it("is still folded for a card rendered afterwards", () => {
@@ -346,7 +341,7 @@ describe("an element card's details", () => {
     // instruction to unfold everything again.
     setCardDetails(false);
     const { container } = renderIn(<ElementCard e={el()} dim={false} />);
-    expect(toggle(container).getAttribute("aria-expanded")).toBe("false");
+    expect(regions(container)[0].style.display).toBe("none");
   });
 });
 
@@ -493,6 +488,52 @@ describe("ElementCard sources", () => {
   });
 });
 
+// A card's actions are faded out until it is worked on: under the pointer,
+// holding the focus, or selected. The first two are CSS (index.css,
+// `.text-card`), which jsdom does not apply; what it can check is that every
+// card carries the hooks, and that selection is said on the right one.
+describe("which cards show their actions", () => {
+  const cardOf = (container) => container.querySelector(".text-card");
+
+  it("marks the selected element's card, and only it", () => {
+    const { container } = renderIn(
+      <>
+        <ElementCard e={el()} />
+        <ElementCard e={el({ id: "J2" })} />
+      </>,
+      { selected: "J2" },
+    );
+    const cards = [...container.querySelectorAll(".text-card")];
+    expect(cards.map((c) => c.hasAttribute("data-selected"))).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("marks a selected relation's card", () => {
+    const r = rel();
+    const { container } = renderIn(<RelationCard r={r} />, {
+      selectedRel: r,
+    });
+    expect(cardOf(container).hasAttribute("data-selected")).toBe(true);
+  });
+
+  it("marks a selected argument's card", () => {
+    const rels = [rel({ type: "entails", argumentId: "a1" })];
+    const { container } = renderIn(<ArgumentCard rels={rels} />, {
+      selectedRel: rels[0],
+    });
+    expect(cardOf(container).hasAttribute("data-selected")).toBe(true);
+  });
+
+  it("leaves an unselected card to the pointer and the focus", () => {
+    const { container } = renderIn(<RelationCard r={rel()} />);
+    expect(cardOf(container).hasAttribute("data-selected")).toBe(false);
+    // The group the stylesheet fades is inside the card it keys on.
+    expect(cardOf(container).querySelector(".card-actions")).toBeTruthy();
+  });
+});
+
 // Revising or withdrawing any premise acts on the whole argument, so a joint
 // argument offers those actions once, in its header — buttons on every premise
 // row read as though one premise could be revised or withdrawn alone.
@@ -515,7 +556,7 @@ describe("ArgumentCard actions", () => {
   ];
   const named = (container, name) =>
     [...container.querySelectorAll("button")].filter(
-      (b) => b.textContent.trim() === name,
+      (b) => b.getAttribute("aria-label") === name,
     );
 
   it("gives a joint argument one Revise and one Withdraw, for the whole of it", () => {
@@ -546,7 +587,7 @@ describe("ArgumentCard actions", () => {
     expect(named(container, "Withdraw")).toHaveLength(0);
   });
 
-  it("keeps a one-premise argument's buttons on its one row", () => {
+  it("gives a one-premise argument its actions without a header", () => {
     const { container } = renderIn(
       <ArgumentCard rels={[rel({ type: "entails", argumentId: "a2" })]} />,
     );

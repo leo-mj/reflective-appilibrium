@@ -36,40 +36,61 @@ export const WITHDRAW_BTN_STYLE = {
 };
 
 /**
- * A card's action buttons dropped to the metadata chips' type scale — the wide
- * layout only, applied by {@link module:components/text_panel/TextTabPrimitives.ActionButtons}.
+ * A text card's action, as an icon in a circle — the shape the assist tabs'
+ * Accept, Reject and Modify already have, so acting on a card and acting on a
+ * suggestion look like one family. Applied by
+ * {@link module:components/text_panel/TextTabPrimitives.ActionButtons} with
+ * `icons`; the name is the button's `aria-label` and its tooltip.
  *
- * Wide, the chips and the buttons share one line, and at 12px against the chips'
- * 10px the controls were the loudest thing in a card whose point is the claim
- * underneath them. Narrow keeps the larger text: there the panel is the whole
- * screen and these are the primary way to act on a card.
- *
- * The floor is carried by `minHeight` rather than by the padding alone, so a
- * font with different metrics cannot quietly drop the button under the 24px
- * WCAG 2.2 AA target size. Touch pointers still get 36px from `.tap-target` in
- * index.css, which keys on the pointer rather than the viewport — so a wide
- * screen that is thumbed gets the smaller text and the bigger target both.
+ * Icons rather than words because they stand over the end of a card's first
+ * line, and "Revise Withdraw" in words would cover a third of a narrow panel's. 26px clears WCAG 2.2's 24px target; a touch pointer
+ * gets 36 from `.tap-target-square` in index.css.
  */
-export const COMPACT_BTN_STYLE = {
-  fontSize: 10,
-  padding: "3px 8px",
-  minHeight: 24,
-};
-
-export const CARD_STYLE = {
-  paddingBottom: 14,
-  borderBottom: `1px solid ${C.border}`,
-  marginBottom: 14,
+export const ICON_BTN_STYLE = {
+  width: 26,
+  height: 26,
+  borderRadius: "50%",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 0,
+  flexShrink: 0,
+  background: "transparent",
+  border: `1.5px solid ${C.border}`,
+  color: C.dim,
 };
 
 /**
- * The row at the top of a card. Holds three things: what the item is (its id,
- * or for a relation its two ends), the metadata chips, and the action buttons.
+ * An element card's columns: the id badge, then the statement, which starts at
+ * one left edge down the list. The actions take no column: they stand over the
+ * card's top-right corner (`CardActions`), so the statement has the width.
+ */
+export const cardGrid = {
+  display: "grid",
+  gridTemplateColumns: "auto minmax(0, 1fr)",
+  columnGap: 8,
+  alignItems: "start",
+  position: "relative",
+};
+
+/**
+ * The rule between cards and the room either side of it. 8 rather than the 14
+ * it was: the rule already separates them, and at 14 the gaps alone were the
+ * height of most of a card on a laptop screen's panel.
+ */
+export const CARD_STYLE = {
+  paddingBottom: 8,
+  borderBottom: `1px solid ${C.border}`,
+  marginBottom: 8,
+};
+
+/**
+ * A relation's or an argument premise's row: what the item is (its two ends)
+ * and, for a premise, its status chip. The actions are not in it: they have
+ * the card's own right-hand column ({@link cardGrid}).
  *
- * Wide, all three share a line with the buttons at the trailing edge. Narrow,
- * there is not room, so the chips drop to a line of their own — see
- * {@link cardChips}. What keeps the first line is the id and the buttons: the
- * two things you are looking for when scanning down a list of cards.
+ * Narrow, the chip drops to a line of its own — see {@link cardChips}.
  */
 export const cardHeader = {
   display: "flex",
@@ -107,11 +128,20 @@ export const cardIdentity = {
  */
 /**
  * The claim itself — an element's statement, a relation's explanation, the
- * premises spelled out under an argument. A notch under the chrome around it
- * (headers at 12, chips at 10) so that a panel showing two dozen cards fits
- * more of them on screen without the text dropping to chip size.
+ * premises spelled out under an argument. The largest type on a card, since it
+ * is what the card is for. It was 11, a notch under the chrome, to fit more
+ * cards on screen; that was the wrong trade, and the room now comes from the
+ * card's chrome instead — the actions are icons in a column of their own and
+ * the gaps between cards are smaller.
  */
-export const CONTENT_FONT_SIZE = 11;
+export const CONTENT_FONT_SIZE = 13;
+
+/**
+ * What is said *about* a claim: the stats' values and the withdrawal scores.
+ * Kept at the size the claims used to share with them, so the stats stay the
+ * compact block they were and the claim above them reads as the card's point.
+ */
+export const META_FONT_SIZE = 11;
 
 /**
  * A grid rather than a row, so the fields line up *down* the list as well as
@@ -140,20 +170,20 @@ export const CONTENT_FONT_SIZE = 11;
 export const cardStats = {
   display: "grid",
   // Only the column measure reads this: every field sets its own size.
-  fontSize: CONTENT_FONT_SIZE,
+  fontSize: META_FONT_SIZE,
   gridTemplateColumns: "repeat(auto-fill, minmax(22ch, 1fr))",
   alignItems: "start",
   columnGap: 10,
-  rowGap: 8,
+  rowGap: 4,
 };
 
 /**
- * The rule under a card's claim, with the details control sitting on it. What
- * is above it is the statement; what is below is everything said about it.
+ * The rule under a card's claim. What is above it is the statement; what is
+ * below is everything said about it.
  */
 export const cardDivider = {
-  marginTop: 8,
-  paddingTop: 4,
+  marginTop: 6,
+  paddingTop: 5,
   borderTop: `1px solid ${C.border}`,
 };
 
@@ -170,14 +200,6 @@ export const cardChips = (isWide) => ({
   flexWrap: "wrap",
   ...(isWide ? null : { order: 1, flexBasis: "100%" }),
 });
-
-/**
- * A card's action buttons, held against the trailing edge of the first line.
- *
- * Never shrunk: they are the row's fixed point, and squeezing them is how
- * "Withdraw" comes to wrap mid-word.
- */
-export const cardActions = { marginLeft: "auto", flexShrink: 0 };
 
 export const META_LABEL_STYLE = {
   fontSize: 11,

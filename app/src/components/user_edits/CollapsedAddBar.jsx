@@ -9,8 +9,8 @@ import { C } from "../../constants/colors.js";
 import { Tooltip } from "../Tooltip.jsx";
 
 /**
- * It says which tab is folded, since what the bar was left holding is still in
- * there — minimising hides the bar, it does not clear it.
+ * The chevron alone shows. It used to read "Show add bar · element" beside it,
+ * which said in words what the ▴ in the corner already says.
  *
  * Two things about the shape of it. **The chevron stays in the corner it was
  * pressed in**: a control that moves to the far side of the bar when used is
@@ -20,9 +20,9 @@ import { Tooltip } from "../Tooltip.jsx";
  * with the chevron inside it, wearing the same box the minimise button wears
  * so that the corner looks the same too.
  *
- * No aria-label: the visible words are the accessible name, which is what
- * WCAG 2.5.3 asks and what an aria-label of its own would have broken. The
- * chevron is not part of the name, so it is hidden from it.
+ * With no words on it, the name is an `aria-label`, and it still says which
+ * tab is folded — as the strip's tooltip does — since what the bar was left
+ * holding is still in there: minimising hides the bar, it does not clear it.
  *
  * @param {Object}   props
  * @param {Object}   props.barRef     - The bar's own, which sizes it.
@@ -43,17 +43,22 @@ export function CollapsedAddBar({ barRef, tab, onExpand, ghostStyle }) {
         display: "flex",
       }}
     >
-      <Tooltip text="Bring the add bar back">
+      {/* The whole strip's, the whole strip being the button. It opens where
+          the pointer is along it (`atPointer`): centred, it stood over the
+          middle of the window, most of a screen from the pointer. And above
+          it, there being no room under the window's foot. */}
+      <Tooltip text={`Show the add bar (${tab})`} atPointer>
         <button
           onClick={onExpand}
           aria-expanded={false}
+          aria-label={`Show add bar · ${tab}`}
           style={{
             flex: 1,
             display: "flex",
             alignItems: "center",
             gap: 8,
-            // The strip's own row, padded to the bar's own left and right edges
-            // so the chevron lands where the minimise button stood.
+            // The strip's own row, padded to the bar's own left and right
+            // edges so the chevron lands where the minimise button stood.
             padding: "4px 16px",
             minHeight: 32,
             background: "transparent",
@@ -65,10 +70,6 @@ export function CollapsedAddBar({ barRef, tab, onExpand, ghostStyle }) {
             cursor: "pointer",
           }}
         >
-          Show add bar
-          {/* Which tab it is folded on: the one thing worth knowing before
-            deciding to open it, and part of the name for the same reason. */}
-          <span style={{ opacity: 0.75 }}>· {tab}</span>
           <span
             aria-hidden="true"
             style={{

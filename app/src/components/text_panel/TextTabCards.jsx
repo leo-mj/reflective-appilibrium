@@ -16,7 +16,7 @@ import {
   cardChips,
   cardStats,
   cardDivider,
-  cardActions,
+  cardGrid,
 } from "../../constants/textTabStyles.js";
 import {
   sortElementIds,
@@ -29,7 +29,7 @@ import { confidenceLabel } from "../../utils/confidenceLabel.js";
 import { SCORE_MEASURES } from "../../constants/scoreMeasures.js";
 import { withdrawalScale as scaleOf } from "../../utils/withdrawalScale.js";
 import { Ctx } from "./TextTabContext.js";
-import { useCardDetails, setCardDetails } from "./cardDetails.js";
+import { useCardDetails } from "./cardDetails.js";
 import { Citation, CITATION_CAVEAT } from "../Citation.jsx";
 import { Tooltip } from "../Tooltip.jsx";
 import {
@@ -40,9 +40,9 @@ import {
   StatField,
   StatSection,
   DeltaBar,
-  DetailsToggle,
   PreviousWording,
   ActionButtons,
+  CardActions,
   Highlight,
 } from "./TextTabPrimitives.jsx";
 
@@ -71,7 +71,7 @@ export function ElementCard({ e, dim }) {
     search,
     withdrawalDeltas,
     withdrawalScale,
-    isWide,
+    selected,
   } = useContext(Ctx);
   // Which group holds it, if any. On the canvas a collapsed group is the reason
   // an element is not drawn at all, so a card that said nothing about it left
@@ -89,60 +89,71 @@ export function ElementCard({ e, dim }) {
   const revisionShown = tag?.type === "revised" && !!e.previousText;
   // One answer for the whole panel: see {@link module:components/text_panel/cardDetails}.
   const showDetails = useCardDetails();
-  const detailsId = `element-details-${e.id}`;
   return (
     <div
       // The one hook the e2e helpers have on a card: they used to climb the DOM
       // counting "Confidence:" labels, which the details fold can now hide.
       data-card="element"
+      // Its actions show under the pointer, with the focus or while selected
+      // (index.css, `.text-card`).
+      className="text-card"
+      data-selected={selected === e.id || undefined}
       style={{
         ...CARD_STYLE,
         opacity: dim ? 0.4 : isW || isR ? 0.55 : 1,
         borderLeft: `3px solid ${color}`,
         paddingLeft: 10,
+        // The badge, then the statement, which starts at the same left edge on
+        // every card, so a list of them can be read straight down.
+        ...cardGrid,
       }}
     >
-      <div style={{ ...cardHeader, gap: 6, marginBottom: 6 }}>
-        <Badge id={e.id} />
-        <div style={cardActions}>
-          <ActionButtons
-            compact={isWide}
-            onRevise={() => onEditRequest(e.id)}
-            onWithdraw={!isW && !isR ? () => onWithdrawRequest(e.id) : null}
-            onReinstate={isW || isR ? () => onReinstate(e.id) : null}
-          />
+      <Badge id={e.id} />
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            fontSize: CONTENT_FONT_SIZE,
+            color: isW || isR ? C.dim : C.text,
+            lineHeight: 1.5,
+            // Centres the first line on the badge beside it.
+            paddingTop: 3,
+            textDecoration: isW || isR ? "line-through" : "none",
+          }}
+        >
+          <Highlight text={e.text} query={search} />
         </div>
+        {/* Kept on the element after reinstatement as history, but only shown
+            while it is actually withdrawn. Above the rule rather than in the
+            details, since it is the prose explaining the struck-through claim
+            it sits under. */}
+        {isW && e.reason && (
+          <div style={{ ...META_LABEL_STYLE, color: C.dim }}>
+            Withdrawn: {e.reason}
+          </div>
+        )}
       </div>
-      <div
-        style={{
-          fontSize: CONTENT_FONT_SIZE,
-          color: isW || isR ? C.dim : C.text,
-          lineHeight: 1.65,
-          textDecoration: isW || isR ? "line-through" : "none",
-        }}
-      >
-        <Highlight text={e.text} query={search} />
-      </div>
-      {/* Kept on the element after reinstatement as history, but only shown
-          while it is actually withdrawn. Above the rule rather than in the
-          details, since it is the prose explaining the struck-through claim
-          it sits under. */}
-      {isW && e.reason && (
-        <div style={{ ...META_LABEL_STYLE, color: C.dim }}>
-          Withdrawn: {e.reason}
-        </div>
-      )}
-      <div style={cardDivider}>
-        <DetailsToggle
-          open={showDetails}
-          onToggle={() => setCardDetails(!showDetails)}
-          controls={detailsId}
+      <CardActions fade>
+        <ActionButtons
+          icons
+          onRevise={() => onEditRequest(e.id)}
+          onWithdraw={!isW && !isR ? () => onWithdrawRequest(e.id) : null}
+          onReinstate={isW || isR ? () => onReinstate(e.id) : null}
         />
-      </div>
+      </CardActions>
       {/* Always rendered, hidden with `display` rather than unmounted: a folded
           card is one the reader is coming back to, and unmounting would drop
-          what is inside it — the citation links among other things. */}
-      <div id={detailsId} style={{ display: showDetails ? "block" : "none" }}>
+          what is inside it — the citation links among other things. The rule
+          above the stats goes with them: folded, there is nothing to divide.
+          Folded from the text panel's bar, for every card at once. Under the
+          statement's column, so the rule starts where the statement does. */}
+      <div
+        data-card-details
+        style={{
+          ...cardDivider,
+          gridColumn: "2 / -1",
+          display: showDetails ? "block" : "none",
+        }}
+      >
         <div style={cardStats}>
           <StatField
             label="Confidence"
@@ -362,9 +373,13 @@ export function ArgumentCard({ rels, dim }) {
   // read as though one premise could be revised or withdrawn alone. A
   // one-premise argument has one row, which keeps its buttons as a relation's.
   const joint = rels.length > 1;
-  const actionsFor = (r) => (
+  const r0 = rels[0];
+  // In the card's right-hand column, as on every card. For a joint argument it
+  // stands level with the header naming the argument; for a one-premise one,
+  // level with its one row.
+  const actions = (
     <ActionButtons
-      compact={isWide}
+      icons
       label={
         joint
           ? `Argument actions: ${rels
@@ -373,21 +388,30 @@ export function ArgumentCard({ rels, dim }) {
               .join(", ")} to ${conclusionId}`
           : undefined
       }
-      onRevise={() => onEditRelRequest(r)}
+      onRevise={() => onEditRelRequest(r0)}
       onWithdraw={
-        r.status !== "withdrawn" ? () => onWithdrawRelRequest(r) : null
+        r0.status !== "withdrawn" ? () => onWithdrawRelRequest(r0) : null
       }
-      onReinstate={r.status === "withdrawn" ? () => onReinstateRel(r) : null}
+      onReinstate={r0.status === "withdrawn" ? () => onReinstateRel(r0) : null}
     />
   );
 
   return (
-    <div style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1 }}>
-      {joint && (
-        <div style={{ ...cardHeader, marginBottom: 4 }}>
+    <div
+      // Its actions show under the pointer, with the focus or while selected
+      // (index.css, `.text-card`).
+      className="text-card"
+      data-selected={isSel || undefined}
+      style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
+    >
+      <div style={{ minWidth: 0 }}>
+        {joint && (
           <div
             style={{
               ...cardIdentity,
+              // The buttons' height, so the label stands level with them.
+              minHeight: 26,
+              marginBottom: 4,
               fontSize: 10,
               color: C.dim,
               letterSpacing: 1,
@@ -396,145 +420,144 @@ export function ArgumentCard({ rels, dim }) {
           >
             Argument · {rels.length} premises
           </div>
-          <div style={cardActions}>{actionsFor(rels[0])}</div>
-        </div>
-      )}
-      {rels.map((r) => (
+        )}
+        {rels.map((r) => (
+          <div
+            key={r.from}
+            // Selecting the relation clears any element selection itself:
+            // `onSelectRel` and `onSelect` are coupled (see useREActions). It
+            // used to call `onSelect(() => null)` after, to undo the selection a
+            // badge in the row had just made — and being coupled, that cleared
+            // the relation it had just selected, so no row ever selected
+            // anything. The badges are inert here now (`RowSelect`).
+            onClick={() =>
+              onSelectRel((prev) => (rels.includes(prev) ? null : r))
+            }
+            style={{
+              ...cardHeader,
+              gap: 5,
+              cursor: "pointer",
+              borderRadius: 4,
+              padding: "2px 4px",
+              margin: "0 -4px 4px",
+              background: isSel ? `${C.border}44` : "transparent",
+            }}
+          >
+            <div style={cardIdentity}>
+              <Badge id={r.from} inert />
+              <RowSelect
+                pressed={isSel}
+                // Premises sorted: the same argument is drawn with them in
+                // another order where it is shown selected, and a name should
+                // not change with where its button happens to be.
+                label={`Select argument: ${rels
+                  .map((x) => x.from)
+                  .sort(sortElementIds)
+                  .join(
+                    ", ",
+                  )} ${rels[0].type.replace("_", " ")} ${conclusionId}`}
+                color={C[rels[0].type] ?? C.jointly_entails}
+              >
+                {rels[0].type === "precludes"
+                  ? "⇒ precludes ⇒"
+                  : rels[0].type === "jointly_precludes"
+                    ? "⇒ jointly precludes ⇒"
+                    : rels[0].type === "entails"
+                      ? "→ entails →"
+                      : "→ jointly entails →"}
+              </RowSelect>
+              <Badge id={r.to} inert />
+            </div>
+            <div style={cardChips(isWide)}>
+              <StatusLabel tag={statusTag(r, state.round)} />
+            </div>
+          </div>
+        ))}
         <div
-          key={r.from}
-          // Selecting the relation clears any element selection itself:
-          // `onSelectRel` and `onSelect` are coupled (see useREActions). It
-          // used to call `onSelect(() => null)` after, to undo the selection a
-          // badge in the row had just made — and being coupled, that cleared
-          // the relation it had just selected, so no row ever selected
-          // anything. The badges are inert here now (`RowSelect`).
-          onClick={() =>
-            onSelectRel((prev) => (rels.includes(prev) ? null : r))
-          }
           style={{
-            ...cardHeader,
-            gap: 5,
-            cursor: "pointer",
-            borderRadius: 4,
-            padding: "2px 4px",
-            margin: "0 -4px 4px",
-            background: isSel ? `${C.border}44` : "transparent",
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+            marginBottom: 6,
+            paddingLeft: 4,
           }}
         >
-          <div style={cardIdentity}>
-            <Badge id={r.from} inert />
-            <RowSelect
-              pressed={isSel}
-              // Premises sorted: the same argument is drawn with them in
-              // another order where it is shown selected, and a name should
-              // not change with where its button happens to be.
-              label={`Select argument: ${rels
-                .map((x) => x.from)
-                .sort(sortElementIds)
-                .join(", ")} ${rels[0].type.replace("_", " ")} ${conclusionId}`}
-              color={C[rels[0].type] ?? C.jointly_entails}
-            >
-              {rels[0].type === "precludes"
-                ? "⇒ precludes ⇒"
-                : rels[0].type === "jointly_precludes"
-                  ? "⇒ jointly precludes ⇒"
-                  : rels[0].type === "entails"
-                    ? "→ entails →"
-                    : "→ jointly entails →"}
-            </RowSelect>
-            <Badge id={r.to} inert />
-          </div>
-          <div style={cardChips(isWide)}>
-            <StatusLabel tag={statusTag(r, state.round)} />
-          </div>
-          {!joint && (
-            <div onClick={(e) => e.stopPropagation()} style={cardActions}>
-              {actionsFor(r)}
-            </div>
-          )}
-        </div>
-      ))}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 4,
-          marginBottom: 6,
-          paddingLeft: 4,
-        }}
-      >
-        {allNodeIds.map((id, index) => {
-          const el = state.elements.find((e) => e.id === id);
-          if (!el) return null;
-          return (
-            <div
-              key={id}
-              style={{
-                fontSize: CONTENT_FONT_SIZE,
-                color: C.text,
-                lineHeight: 1.5,
-              }}
-            >
-              <div>
-                {index == allNodeIds.length - 1 && (
-                  <b>
-                    Therefore
-                    {(rels[0].type === "precludes" ||
-                      rels[0].type === "jointly_precludes") && (
-                      <span
-                        style={{
-                          color: C.jointly_precludes,
-                          fontStyle: "italic",
-                          fontWeight: "normal",
-                        }}
-                      >
-                        {" "}
-                        not
-                      </span>
-                    )}
-                    :
-                  </b>
-                )}
-              </div>
-              <span
+          {allNodeIds.map((id, index) => {
+            const el = state.elements.find((e) => e.id === id);
+            if (!el) return null;
+            return (
+              <div
+                key={id}
                 style={{
-                  color: badgeColor(id),
-                  fontWeight: "bold",
-                  marginRight: 6,
+                  fontSize: CONTENT_FONT_SIZE,
+                  color: C.text,
+                  lineHeight: 1.5,
                 }}
               >
-                {id}:
-              </span>
-              <Highlight text={el.text} query={search} />
-            </div>
-          );
-        })}
-      </div>
-      {rels[0].explanation && (
-        <div
-          style={{
-            fontSize: CONTENT_FONT_SIZE,
-            color: C.dim,
-            lineHeight: 1.5,
-            fontStyle: "italic",
-          }}
-        >
-          <Highlight text={rels[0].explanation} query={search} />
+                <div>
+                  {index == allNodeIds.length - 1 && (
+                    <b>
+                      Therefore
+                      {(rels[0].type === "precludes" ||
+                        rels[0].type === "jointly_precludes") && (
+                        <span
+                          style={{
+                            color: C.jointly_precludes,
+                            fontStyle: "italic",
+                            fontWeight: "normal",
+                          }}
+                        >
+                          {" "}
+                          not
+                        </span>
+                      )}
+                      :
+                    </b>
+                  )}
+                </div>
+                <span
+                  style={{
+                    color: badgeColor(id),
+                    fontWeight: "bold",
+                    marginRight: 6,
+                  }}
+                >
+                  {id}:
+                </span>
+                <Highlight text={el.text} query={search} />
+              </div>
+            );
+          })}
         </div>
-      )}
-      <div style={{ ...cardDivider, ...cardStats }}>
-        {rels[0].origin && (
-          <StatField label="Origin" title={rels[0].origin}>
-            {rels[0].origin}
-          </StatField>
+        {rels[0].explanation && (
+          <div
+            style={{
+              fontSize: CONTENT_FONT_SIZE,
+              color: C.dim,
+              lineHeight: 1.5,
+              fontStyle: "italic",
+            }}
+          >
+            <Highlight text={rels[0].explanation} query={search} />
+          </div>
         )}
-        {/* One round for the whole argument: its relations are added together. */}
-        {rels[0].addedRound && (
-          <StatField label="Added">
-            {stepLabel(state, rels[0].addedRound)}
-          </StatField>
-        )}
+        <div style={{ ...cardDivider, ...cardStats }}>
+          {rels[0].origin && (
+            <StatField label="Origin" title={rels[0].origin}>
+              {rels[0].origin}
+            </StatField>
+          )}
+          {/* One round for the whole argument: its relations are added together. */}
+          {rels[0].addedRound && (
+            <StatField label="Added">
+              {stepLabel(state, rels[0].addedRound)}
+            </StatField>
+          )}
+        </div>
       </div>
+      {/* Level with the header naming the argument, or with the one row's
+          badges, which sit 2px into their row. */}
+      <CardActions top={joint ? 0 : 2}>{actions}</CardActions>
     </div>
   );
 }
@@ -551,105 +574,116 @@ export function RelationCard({ r, dim }) {
     onReinstateRel,
     badgeColor,
     search,
-    isWide,
   } = useContext(Ctx);
   const fromEl = state.elements.find((e) => e.id === r.from);
   const toEl = state.elements.find((e) => e.id === r.to);
   const isSel = r === selectedRel;
   return (
-    <div style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1 }}>
-      <div
-        // As in ArgumentCard above.
-        onClick={() => onSelectRel((prev) => (prev === r ? null : r))}
-        style={{
-          ...cardHeader,
-          gap: 5,
-          cursor: "pointer",
-          borderRadius: 4,
-          padding: "2px 4px",
-          margin: "0 -4px 8px",
-          background: isSel ? `${C.border}44` : "transparent",
-        }}
-      >
-        <div style={cardIdentity}>
-          <Badge id={r.from} inert />
-          <RowSelect
-            pressed={isSel}
-            label={`Select relation: ${r.from} ${r.type} ${r.to}`}
-            color={C[r.type]}
-          >
-            → {r.type} →
-          </RowSelect>
-          <Badge id={r.to} inert />
-        </div>
-        <div onClick={(e) => e.stopPropagation()} style={cardActions}>
-          <ActionButtons
-            compact={isWide}
-            onRevise={() => onEditRelRequest(r)}
-            onWithdraw={
-              r.status !== "withdrawn" ? () => onWithdrawRelRequest(r) : null
-            }
-            onReinstate={
-              r.status === "withdrawn" ? () => onReinstateRel(r) : null
-            }
-          />
-        </div>
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 4,
-          marginBottom: 6,
-          paddingLeft: 4,
-        }}
-      >
-        {[fromEl && r.from, toEl && r.to].filter(Boolean).map((id) => {
-          const el = state.elements.find((e) => e.id === id);
-          return (
-            <div
-              key={id}
-              style={{
-                fontSize: CONTENT_FONT_SIZE,
-                color: C.text,
-                lineHeight: 1.5,
-              }}
+    <div
+      // Its actions show under the pointer, with the focus or while selected
+      // (index.css, `.text-card`).
+      className="text-card"
+      data-selected={isSel || undefined}
+      style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
+    >
+      <div style={{ minWidth: 0 }}>
+        <div
+          // As in ArgumentCard above.
+          onClick={() => onSelectRel((prev) => (prev === r ? null : r))}
+          style={{
+            ...cardHeader,
+            gap: 5,
+            cursor: "pointer",
+            borderRadius: 4,
+            padding: "2px 4px",
+            margin: "0 -4px 4px",
+            background: isSel ? `${C.border}44` : "transparent",
+          }}
+        >
+          <div style={cardIdentity}>
+            <Badge id={r.from} inert />
+            <RowSelect
+              pressed={isSel}
+              label={`Select relation: ${r.from} ${r.type} ${r.to}`}
+              color={C[r.type]}
             >
-              <span
+              → {r.type} →
+            </RowSelect>
+            <Badge id={r.to} inert />
+          </div>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+            marginBottom: 6,
+            paddingLeft: 4,
+          }}
+        >
+          {[fromEl && r.from, toEl && r.to].filter(Boolean).map((id) => {
+            const el = state.elements.find((e) => e.id === id);
+            return (
+              <div
+                key={id}
                 style={{
-                  color: badgeColor(id),
-                  fontWeight: "bold",
-                  marginRight: 6,
+                  fontSize: CONTENT_FONT_SIZE,
+                  color: C.text,
+                  lineHeight: 1.5,
                 }}
               >
-                {id}:
-              </span>
-              <Highlight text={el.text} query={search} />
-            </div>
-          );
-        })}
+                <span
+                  style={{
+                    color: badgeColor(id),
+                    fontWeight: "bold",
+                    marginRight: 6,
+                  }}
+                >
+                  {id}:
+                </span>
+                <Highlight text={el.text} query={search} />
+              </div>
+            );
+          })}
+        </div>
+        <div
+          style={{
+            fontSize: CONTENT_FONT_SIZE,
+            color: C.dim,
+            lineHeight: 1.5,
+            fontStyle: "italic",
+          }}
+        >
+          <Highlight text={r.explanation} query={search} />
+        </div>
+        <div style={{ ...cardDivider, ...cardStats }}>
+          {r.origin && (
+            <StatField label="Origin" title={r.origin}>
+              {r.origin}
+            </StatField>
+          )}
+          {r.addedRound && (
+            <StatField label="Added">
+              {stepLabel(state, r.addedRound)}
+            </StatField>
+          )}
+          <StatusField tag={statusTag(r, state.round)} />
+        </div>
       </div>
-      <div
-        style={{
-          fontSize: CONTENT_FONT_SIZE,
-          color: C.dim,
-          lineHeight: 1.5,
-          fontStyle: "italic",
-        }}
-      >
-        <Highlight text={r.explanation} query={search} />
-      </div>
-      <div style={{ ...cardDivider, ...cardStats }}>
-        {r.origin && (
-          <StatField label="Origin" title={r.origin}>
-            {r.origin}
-          </StatField>
-        )}
-        {r.addedRound && (
-          <StatField label="Added">{stepLabel(state, r.addedRound)}</StatField>
-        )}
-        <StatusField tag={statusTag(r, state.round)} />
-      </div>
+      {/* Over the card's top-right corner, as on every card; level with the
+          badges, which sit 2px into their row. */}
+      <CardActions top={2}>
+        <ActionButtons
+          icons
+          onRevise={() => onEditRelRequest(r)}
+          onWithdraw={
+            r.status !== "withdrawn" ? () => onWithdrawRelRequest(r) : null
+          }
+          onReinstate={
+            r.status === "withdrawn" ? () => onReinstateRel(r) : null
+          }
+        />
+      </CardActions>
     </div>
   );
 }

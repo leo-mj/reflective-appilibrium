@@ -1,5 +1,6 @@
 /**
- * @fileoverview Horizontal navigation bar with section jump buttons and a search input.
+ * @fileoverview Horizontal navigation bar with section jump buttons, a search
+ * input and the cards' details toggle.
  * Purely presentational — no context dependency.
  * @module components/TextTabNavBar
  */
@@ -19,6 +20,9 @@ const titleCase = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
  * @param {function} props.onSearch      - Called with the new query string.
  * @param {function} props.onNavigate    - Called with the section key when a pill is clicked.
  * @param {boolean}  [props.isWide=true] - Narrow drops the pills for a full-width search.
+ * @param {{ shown: boolean, onToggle: function(): void }} [props.details] -
+ *   The cards' details fold. It is one answer for the whole panel, so it is
+ *   one button here rather than one on every card.
  */
 export function NavBar({
   navItems,
@@ -28,6 +32,7 @@ export function NavBar({
   onSearch,
   onNavigate,
   isWide = true,
+  details,
 }) {
   if (!navItems.length) return null;
   return (
@@ -122,10 +127,44 @@ export function NavBar({
                 padding: "4px 7px",
                 borderRadius: 10,
                 fontSize: 16,
-                width: "100%",
+                // The row, less the details button when there is one.
+                flex: "1 1 0",
+                minWidth: 0,
               }),
         }}
       />
+      {details && (
+        <Tooltip
+          text={
+            details.shown
+              ? "Hide each card's confidence, origin, step and status."
+              : "Show each card's confidence, origin, step and status."
+          }
+        >
+          <button
+            type="button"
+            onClick={details.onToggle}
+            aria-pressed={details.shown}
+            className="tap-target"
+            style={{
+              // A pill, lit while the details are shown, as a section pill is
+              // lit for the section in view.
+              minHeight: isWide ? 26 : 36,
+              boxSizing: "border-box",
+              padding: "2px 8px",
+              borderRadius: isWide ? 8 : 10,
+              fontSize: isWide ? 11 : 13,
+              cursor: "pointer",
+              border: `1px solid ${details.shown ? C.text : C.border}`,
+              background: details.shown ? C.border : "transparent",
+              color: details.shown ? C.text : C.dim,
+              flexShrink: 0,
+            }}
+          >
+            Details
+          </button>
+        </Tooltip>
+      )}
     </div>
   );
 }

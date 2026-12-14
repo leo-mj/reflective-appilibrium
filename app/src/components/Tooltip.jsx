@@ -24,6 +24,14 @@ const MAX_W = 260;
 const MOUSE_ECHO_MS = 800;
 
 /**
+ * Room a tooltip wants under its trigger: about three lines of it. With less
+ * left before the bottom of the window it opens above the trigger instead —
+ * the collapsed add bar's strip sits on that edge, and its tooltip used to
+ * open below the window, where nobody ever saw it.
+ */
+const ROOM_BELOW = 64;
+
+/**
  * Shows a styled tooltip after `delay` ms of hovering over the child, or after
  * a long press on a touchscreen — where there is no hover to wait for, and the
  * icon buttons this wraps are otherwise unlabelled.
@@ -40,8 +48,18 @@ const MOUSE_ECHO_MS = 800;
  *   bound to it cannot open — and a tooltip saying why a button is disabled is
  *   wanted at exactly that moment. The child is then left entirely alone, which
  *   also means it must carry its own accessible name.
+ * @param {boolean}         [props.atPointer] - Open over where the pointer is
+ *   along the trigger rather than over its middle. For a trigger as wide as
+ *   the window — the collapsed add bar's strip — whose middle can be most of a
+ *   screen away from the pointer.
  */
-export function Tooltip({ text, children, delay = 400, wrap = false }) {
+export function Tooltip({
+  text,
+  children,
+  delay = 400,
+  wrap = false,
+  atPointer = false,
+}) {
   const [pos, setPos] = useState(null);
   const timer = useRef(null);
   /** Set while a touch is in progress, or its trailing mouse events still could be. */
@@ -50,6 +68,8 @@ export function Tooltip({ text, children, delay = 400, wrap = false }) {
   const echoTimer = useRef(null);
   /** Set once a long press has opened the tooltip, cleared by the click it eats. */
   const longPressed = useRef(false);
+  /** Where the pointer last was across the trigger, for `atPointer`. */
+  const pointerX = useRef(null);
 
   // A trigger can disappear mid-hover (a suggestion card being accepted, say),
   // which fires no mouseleave.
@@ -70,7 +90,18 @@ export function Tooltip({ text, children, delay = 400, wrap = false }) {
     timer.current = setTimeout(() => {
       if (!node.isConnected) return;
       const r = node.getBoundingClientRect();
-      setPos({ top: r.bottom + 6, cx: Math.round(r.left + r.width / 2) });
+      const cx = Math.round(
+        atPointer && pointerX.current != null
+          ? pointerX.current
+          : r.left + r.width / 2,
+      );
+      // Under the trigger where there is room, otherwise over it, measured up
+      // from the bottom of the window so its own height does not matter.
+      setPos(
+        window.innerHeight - r.bottom >= ROOM_BELOW
+          ? { top: r.bottom + 6, cx }
+          : { bottom: window.innerHeight - r.top + 6, cx },
+      );
       onShown?.();
     }, ms);
   }
@@ -113,8 +144,17 @@ export function Tooltip({ text, children, delay = 400, wrap = false }) {
     onMouseEnter(e) {
       own.onMouseEnter?.(e);
       if (touching.current) return;
+      pointerX.current = e.clientX;
       show(e.currentTarget, delay);
     },
+    // Followed until the tooltip opens, so it opens where the pointer came to
+    // rest rather than where it came in; once open it holds still.
+    ...(atPointer && {
+      onMouseMove(e) {
+        own.onMouseMove?.(e);
+        pointerX.current = e.clientX;
+      },
+    }),
     onMouseLeave(e) {
       own.onMouseLeave?.(e);
       hide();
@@ -126,6 +166,7 @@ export function Tooltip({ text, children, delay = 400, wrap = false }) {
       own.onPointerDown?.(e);
       if (e.pointerType !== "touch") return;
       markTouched();
+      pointerX.current = e.clientX;
       longPressed.current = false;
       show(e.currentTarget, LONG_PRESS_MS, () => {
         longPressed.current = true;
@@ -213,7 +254,7 @@ export function Tooltip({ text, children, delay = 400, wrap = false }) {
           <div
             style={{
               position: "fixed",
-              top: pos.top,
+              ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }),
               // Placed by transform from the left edge rather than by `left: cx`.
               // A fixed box with `left` set is laid out in what remains of the
               // window to its right, so a trigger near the right edge — the ☰

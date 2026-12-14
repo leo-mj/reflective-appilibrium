@@ -15,8 +15,22 @@ afterEach(cleanup);
 const STATE = {
   round: 2,
   elements: [
-    { id: "J1", type: "judgment", status: "active", confidence: 1, text: "Torturing is wrong.", addedRound: 1 },
-    { id: "P1", type: "principle", status: "active", confidence: 1, text: "Do no harm.", addedRound: 1 },
+    {
+      id: "J1",
+      type: "judgment",
+      status: "active",
+      confidence: 1,
+      text: "Torturing is wrong.",
+      addedRound: 1,
+    },
+    {
+      id: "P1",
+      type: "principle",
+      status: "active",
+      confidence: 1,
+      text: "Do no harm.",
+      addedRound: 1,
+    },
   ],
   relations: [],
 };

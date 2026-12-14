@@ -21,10 +21,7 @@ export function LogSection({ log, sectionRef, isCollapsed, onToggle, search }) {
       <SectionHeader title="Log" collapsed={isCollapsed} onToggle={onToggle} />
       {!isCollapsed &&
         log.map((l) => (
-          <div
-            key={l.round}
-            style={{ ...CARD_STYLE, paddingBottom: 10, marginBottom: 10 }}
-          >
+          <div key={l.round} style={CARD_STYLE}>
             <div
               style={{
                 fontSize: 11,

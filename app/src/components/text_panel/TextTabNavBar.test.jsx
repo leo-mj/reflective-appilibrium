@@ -30,7 +30,8 @@ const renderBar = (props = {}) =>
   );
 
 const pills = (container) => [...container.querySelectorAll("button")];
-const searchBox = (container) => container.querySelector('input[type="search"]');
+const searchBox = (container) =>
+  container.querySelector('input[type="search"]');
 
 describe("when wide", () => {
   it("offers a pill per section", () => {
@@ -56,11 +57,13 @@ describe("when narrow", () => {
     expect(pills(container)).toHaveLength(0);
   });
 
-  it("gives the whole bar to the search", () => {
+  it("gives the search the row, less the details button", () => {
     const { container } = renderBar({ isWide: false });
     const box = searchBox(container);
-    expect(box.style.width).toBe("100%");
-    // marginLeft: auto would push it off the full width it was just given.
+    expect(box.style.flex).toBe("1 1 0px");
+    // A percentage width would push the details button onto a row of its own.
+    expect(box.style.width).toBe("");
+    // marginLeft: auto would push it off the width it was just given.
     expect(box.style.marginLeft).toBe("");
   });
 
@@ -95,6 +98,37 @@ describe("pill tooltips", () => {
     });
     expect(document.body.textContent).toContain("Jump to Clusters");
     vi.useRealTimers();
+  });
+});
+
+// The cards' details fold is one answer for the whole panel, so it is one
+// button here, at both widths, rather than one on every card.
+describe("the details button", () => {
+  const detailsButton = (container) =>
+    [...container.querySelectorAll("button")].find(
+      (b) => b.textContent === "Details",
+    );
+
+  it.each([true, false])("is offered (wide: %s)", (isWide) => {
+    const { container } = renderBar({
+      isWide,
+      details: { shown: true, onToggle: () => {} },
+    });
+    expect(detailsButton(container)).toBeTruthy();
+  });
+
+  it("says whether the details are shown, and switches them", () => {
+    const onToggle = vi.fn();
+    const { container } = renderBar({ details: { shown: false, onToggle } });
+    const button = detailsButton(container);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("is left out when the panel gives none", () => {
+    const { container } = renderBar();
+    expect(detailsButton(container)).toBeUndefined();
   });
 });
 

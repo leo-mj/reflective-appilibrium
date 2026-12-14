@@ -308,14 +308,14 @@ export async function analyzeCounts(page) {
  * @param {string} [reason]
  */
 export async function withdrawFirst(page, reason = "") {
-  await page.locator('button:text-is("Withdraw")').first().click();
+  await page.getByRole("button", { name: "Withdraw", exact: true }).first().click();
   const reasonBox = page.locator(
     'textarea[placeholder*="Reason for withdrawal"]',
   );
   await expect(reasonBox).toBeVisible();
   if (reason) await reasonBox.fill(reason);
   // The modal renders last in the DOM, so its confirm is the last match.
-  await page.locator('button:text-is("Withdraw")').last().click();
+  await page.getByRole("button", { name: "Withdraw", exact: true }).last().click();
   await expect(reasonBox).toBeHidden();
 }
 
@@ -326,7 +326,7 @@ export async function withdrawFirst(page, reason = "") {
  * @param {string} newText
  */
 export async function reviseFirst(page, newText) {
-  await page.locator('button:text-is("Revise")').first().click();
+  await page.getByRole("button", { name: "Revise", exact: true }).first().click();
   const box = modalTextarea(page);
   await expect(box).toBeVisible();
   await box.fill(newText);

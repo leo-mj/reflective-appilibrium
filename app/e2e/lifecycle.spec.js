@@ -31,14 +31,14 @@ test.describe("Element lifecycle", () => {
     await withdrawFirst(page, "Too absolute as stated.");
     await park(page);
 
-    await expect(page.locator('button:text-is("Reinstate")').first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reinstate", exact: true }).first()).toBeVisible();
     await expect(page.locator("body")).toContainText("Too absolute as stated");
     await expect(page.locator("body")).toContainText(/withdrawn/i);
 
-    await page.locator('button:text-is("Reinstate")').first().click();
+    await page.getByRole("button", { name: "Reinstate", exact: true }).first().click();
     await park(page);
-    await expect(page.locator('button:text-is("Reinstate")')).toHaveCount(0);
-    await expect(page.locator('button:text-is("Withdraw")').first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reinstate", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Withdraw", exact: true }).first()).toBeVisible();
   });
 
   test("revise keeps the previous wording as history", async ({ page }) => {

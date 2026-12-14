@@ -195,8 +195,8 @@ explanation are there too. It is all one step, one log entry and one undo
   out. The Markdown export's relation list and the `re-state` block keep it,
   and the backend model declares the field, since it refuses unknown ones.
 
-A joint argument's card carries one Revise and one Withdraw, in a header row:
-both act on the whole argument.
+A joint argument's card carries one Revise and one Withdraw, level with the
+header naming the argument: both act on the whole argument.
 
 Which pairs of element types may legally hold which relation is the full matrix in
 `skill/re-relations-reference.md`.

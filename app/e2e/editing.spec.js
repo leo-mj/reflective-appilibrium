@@ -171,7 +171,7 @@ test.describe("Selection", () => {
     await park(page);
     expect(await dimmedNodeCount(page)).toBe(0);
 
-    await page.locator('button:text-is("Revise")').first().click();
+    await page.getByRole("button", { name: "Revise", exact: true }).first().click();
     await expect(page.locator('textarea:not([placeholder])').first()).toBeVisible();
     await park(page);
 

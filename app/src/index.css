@@ -88,6 +88,45 @@
   background: var(--c-dim);
 }
 
+/* The text panel's list (TextTab). Thin, as the log's above, and faded out
+   until the pointer is over the list: a bar standing beside the cards the
+   whole time is furniture, and the list scrolls by wheel and trackpad without
+   it. Faded rather than hidden, so it keeps its width and the cards do not
+   move when it appears.
+
+   Two mechanisms, since no one of them reaches every engine: the standard
+   properties (Chrome, Edge, Firefox — which then ignore the -webkit- rules)
+   and the -webkit- pseudo-elements, for Safari. */
+.text-panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+.text-panel-scroll:hover {
+  scrollbar-color: var(--c-border) transparent;
+}
+.text-panel-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.text-panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.text-panel-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+.text-panel-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--c-border);
+}
+.text-panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--c-dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-panel-scroll {
+    transition: none;
+  }
+}
+
 body {
   margin: 0;
   background: var(--c-bg);
@@ -197,6 +236,37 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .resize-handle {
+    transition: none;
+  }
+}
+
+/* A text card's actions (.card-actions, inside .text-card).
+
+   Shown on the card being worked on — under the pointer, selected
+   ([data-selected]), or holding the keyboard's focus — and faded out on the
+   rest, so a list of cards reads as a list of claims rather than a column of
+   identical buttons. Faded rather than removed: they keep their column, so
+   nothing moves when they appear, and they stay in the tab order, which is
+   what lets :focus-within bring them back.
+
+   A screen without hover shows them always: a finger has nothing to reveal
+   them with but a tap, and a tap is already a press. */
+.text-card .card-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.text-card:hover .card-actions,
+.text-card:focus-within .card-actions,
+.text-card[data-selected] .card-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .text-card .card-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-card .card-actions {
     transition: none;
   }
 }

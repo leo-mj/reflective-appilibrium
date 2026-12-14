@@ -14,9 +14,30 @@ afterEach(cleanup);
 const STATE = {
   round: 3,
   elements: [
-    { id: "J1", type: "judgment", status: "active", confidence: 1, text: "Torturing is wrong.", addedRound: 1 },
-    { id: "J2", type: "judgment", status: "active", confidence: 1, text: "Lying is wrong.", addedRound: 1 },
-    { id: "P1", type: "principle", status: "active", confidence: 1, text: "Do no harm.", addedRound: 1 },
+    {
+      id: "J1",
+      type: "judgment",
+      status: "active",
+      confidence: 1,
+      text: "Torturing is wrong.",
+      addedRound: 1,
+    },
+    {
+      id: "J2",
+      type: "judgment",
+      status: "active",
+      confidence: 1,
+      text: "Lying is wrong.",
+      addedRound: 1,
+    },
+    {
+      id: "P1",
+      type: "principle",
+      status: "active",
+      confidence: 1,
+      text: "Do no harm.",
+      addedRound: 1,
+    },
   ],
   relations: [],
 };
@@ -80,7 +101,11 @@ describe("the groups section", () => {
     const onToggleGroup = vi.fn();
     const onEditGroupRequest = vi.fn();
     const onUngroup = vi.fn();
-    const { container } = setup({ onToggleGroup, onEditGroupRequest, onUngroup });
+    const { container } = setup({
+      onToggleGroup,
+      onEditGroupRequest,
+      onUngroup,
+    });
     const actions = within(byLabel(container, "Actions for Duties"));
 
     fireEvent.click(actions.getByText("Expand"));

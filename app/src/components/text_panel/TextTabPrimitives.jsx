@@ -8,11 +8,13 @@
 import { useContext } from "react";
 import { C } from "../../constants/colors.js";
 import {
-  COMPACT_BTN_STYLE,
   CONTENT_FONT_SIZE,
   GHOST_BTN_STYLE,
+  ICON_BTN_STYLE,
+  META_FONT_SIZE,
   WITHDRAW_BTN_STYLE,
 } from "../../constants/textTabStyles.js";
+import { EditIcon, RevertIcon, WithdrawIcon } from "../Icons.jsx";
 import { Ctx } from "./TextTabContext.js";
 import { Tooltip } from "../Tooltip.jsx";
 
@@ -383,7 +385,7 @@ export function StatField({ label, color, title, wrap, span, children }) {
         </div>
         <div
           style={{
-            fontSize: CONTENT_FONT_SIZE,
+            fontSize: META_FONT_SIZE,
             lineHeight: 1.5,
             color: color ?? C.text,
             minWidth: 0,
@@ -417,7 +419,7 @@ export function StatField({ label, color, title, wrap, span, children }) {
  */
 export function StatSection({ label, children }) {
   return (
-    <div style={{ marginTop: 8 }}>
+    <div style={{ marginTop: 6 }}>
       <div style={{ ...STAT_LABEL_STYLE, color: C.dim, marginBottom: 2 }}>
         {label}
       </div>
@@ -472,7 +474,7 @@ export function DeltaBar({
         gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2.2fr) auto",
         alignItems: "center",
         gap: 8,
-        fontSize: CONTENT_FONT_SIZE,
+        fontSize: META_FONT_SIZE,
         lineHeight: 1.7,
       }}
     >
@@ -530,63 +532,6 @@ export function DeltaBar({
         </span>
       </Tooltip>
     </div>
-  );
-}
-
-// ─── Details disclosure ───────────────────────────────────────────────────────
-
-/**
- * The card's own "Hide details" control, on the rule that separates the claim
- * from everything said about it.
- *
- * The statement is what a reader scans a list of cards for; the stats are what
- * they look at once they have found one. Folding them away is how a panel of
- * two dozen cards stays a list of claims — and it is per card rather than a
- * global setting because it is the one card in hand that is being examined.
- *
- * The visible words are the accessible name (WCAG 2.5.3), the chevron is
- * decorative, and `aria-expanded` carries the state that the rotation shows.
- *
- * @param {Object} props
- * @param {boolean} props.open
- * @param {Function} props.onToggle
- * @param {string} props.controls - Id of the region it opens.
- */
-export function DetailsToggle({ open, onToggle, controls }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      aria-controls={controls}
-      className="tap-target"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        background: "none",
-        border: "none",
-        padding: "2px 0",
-        margin: 0,
-        color: C.dim,
-        cursor: "pointer",
-        fontSize: 10,
-        lineHeight: 1.6,
-      }}
-    >
-      <span
-        aria-hidden="true"
-        style={{
-          fontSize: 9,
-          display: "inline-block",
-          transition: "transform 0.15s",
-          transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-        }}
-      >
-        ▼
-      </span>
-      {open ? "Hide details" : "Show details"}
-    </button>
   );
 }
 
@@ -665,15 +610,18 @@ export function HistoryRoundBanner({ historyView }) {
 // ─── Action buttons ───────────────────────────────────────────────────────────
 
 /**
+ * Revise, and Withdraw or Reinstate — the only way to withdraw and reinstate,
+ * so which of them appears decides whether an item set aside can come back.
+ *
  * @param {Object}    props
  * @param {Function}  props.onRevise
  * @param {Function} [props.onWithdraw]
  * @param {Function} [props.onReinstate]
- * @param {boolean}  [props.compact]  Wide-screen size: the metadata chips' type
- *   scale rather than the panel's, so the header reads as one band. See
- *   {@link module:constants/textTabStyles.COMPACT_BTN_STYLE}. The graph's pinned
- *   -node tooltip leaves this off — there the buttons are the only thing in a
- *   small popover, with no chips to sit level with.
+ * @param {boolean}  [props.icons]  Icons in circles, named by `aria-label` and
+ *   tooltip — the text cards, whose actions stand in a column of their own
+ *   (see {@link module:constants/textTabStyles.ICON_BTN_STYLE}). The graph's
+ *   pinned-node card leaves this off: there the buttons are the only thing in
+ *   a small popover, and words cost it nothing.
  * @param {string}   [props.label] - The group's name, for a screen reader:
  *   what the buttons act on.
  */
@@ -681,43 +629,135 @@ export function ActionButtons({
   onRevise,
   onWithdraw,
   onReinstate,
-  compact = false,
+  icons = false,
   label = "Item actions",
 }) {
-  const ghost = compact
-    ? { ...GHOST_BTN_STYLE, ...COMPACT_BTN_STYLE }
-    : GHOST_BTN_STYLE;
-  const withdraw = compact
-    ? { ...WITHDRAW_BTN_STYLE, ...COMPACT_BTN_STYLE }
-    : WITHDRAW_BTN_STYLE;
   return (
     // Grouped and named: a card holds several buttons — the id badge among them
     // — and "Revise" on its own says nothing about what it revises.
     <div
       role="group"
       aria-label={label}
-      style={{ display: "flex", gap: 4, flexShrink: 0 }}
+      style={{ display: "flex", gap: icons ? 6 : 4, flexShrink: 0 }}
     >
-      <button onClick={onRevise} className="tap-target" style={ghost}>
-        Revise
-      </button>
-      {onWithdraw && (
-        <button onClick={onWithdraw} className="tap-target" style={withdraw}>
-          Withdraw
-        </button>
-      )}
-      {onReinstate && (
-        <button
-          onClick={onReinstate}
-          className="tap-target"
-          // The text tone of the supports teal: the graph's own fails as type
-          // on the light panel.
-          style={{ ...ghost, color: C.supportsText }}
-        >
-          Reinstate
-        </button>
+      {icons ? (
+        <>
+          <IconAction name="Revise" onClick={onRevise}>
+            <EditIcon size="11px" />
+          </IconAction>
+          {onWithdraw && (
+            // As quiet as Revise: the icons tell the two apart, and a louder
+            // Withdraw on every card drew the eye to the one action that
+            // takes an element out. Not red either, which says final.
+            <IconAction name="Withdraw" onClick={onWithdraw}>
+              <WithdrawIcon size="12px" />
+            </IconAction>
+          )}
+          {onReinstate && (
+            // The text tone of the supports teal: the graph's own fails on
+            // the light panel.
+            <IconAction
+              name="Reinstate"
+              onClick={onReinstate}
+              style={{ borderColor: C.supportsText, color: C.supportsText }}
+            >
+              <RevertIcon size="11px" />
+            </IconAction>
+          )}
+        </>
+      ) : (
+        <>
+          <button
+            onClick={onRevise}
+            className="tap-target"
+            style={GHOST_BTN_STYLE}
+          >
+            Revise
+          </button>
+          {onWithdraw && (
+            <button
+              onClick={onWithdraw}
+              className="tap-target"
+              style={WITHDRAW_BTN_STYLE}
+            >
+              Withdraw
+            </button>
+          )}
+          {onReinstate && (
+            <button
+              onClick={onReinstate}
+              className="tap-target"
+              // The text tone of the supports teal: the graph's own fails as
+              // type on the light panel.
+              style={{ ...GHOST_BTN_STYLE, color: C.supportsText }}
+            >
+              Reinstate
+            </button>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+/**
+ * Where a text card's icon actions stand: over its top-right corner, the same
+ * place on every card. They take no width of their own, so the statement runs
+ * the card's full width; shown — under the pointer, with the focus, while the
+ * card is selected (index.css, `.card-actions`) — they cover the end of its
+ * first line. A column held for them stood empty beside every card the
+ * pointer was not on, about 66px of it.
+ *
+ * The wrapper is what fades, so the soft edge behind the icons goes with them:
+ * left behind, it would lie over the text of every card.
+ *
+ * @param {Object}  props
+ * @param {number} [props.top] - Down from the card's top, to stand level
+ *   with what its first row holds.
+ * @param {boolean} [props.fade] - A soft edge of the panel's ground behind the
+ *   icons, for a card whose first line is text running under them. A
+ *   relation's or argument's first row is badges, often tinted by selection,
+ *   which a patch of ground would show up.
+ */
+export function CardActions({ top = 0, fade = false, children }) {
+  return (
+    <div
+      className="card-actions"
+      style={{
+        position: "absolute",
+        top,
+        right: 0,
+        ...(fade
+          ? {
+              paddingLeft: 18,
+              background: `linear-gradient(to right, transparent, ${C.bg} 16px)`,
+            }
+          : null),
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One icon action. Its name is given here rather than left to the tooltip, so
+ * a test or a screen reader finds "Withdraw" whether or not the tooltip has
+ * mounted.
+ */
+function IconAction({ name, onClick, style, children }) {
+  return (
+    <Tooltip text={name}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={name}
+        className="tap-target-square"
+        style={{ ...ICON_BTN_STYLE, ...style }}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
