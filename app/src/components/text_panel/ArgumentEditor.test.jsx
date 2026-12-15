@@ -448,3 +448,41 @@ describe("ArgumentEditor drafts", () => {
     search.remove();
   });
 });
+
+// Taking out every premise but one turns "J7 and P6 together entail J10" into
+// "J7 alone entails J10": a stronger claim, easily made without meaning to.
+describe("ArgumentEditor, an argument cut to one premise", () => {
+  const warning = () =>
+    [...document.querySelectorAll("[aria-live]")].find((n) =>
+      n.textContent.startsWith("One premise left:"),
+    );
+
+  it("says what the one premise left now claims, and still saves", () => {
+    const { onSave } = open();
+    expect(warning()).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Remove premise 2" }));
+    expect(warning().textContent).toBe(
+      "One premise left: J7 alone would have to entail J10, a stronger claim than J7 and P6 made together.",
+    );
+    fireEvent.click(save());
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("says preclude for an argument that precludes", () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Relation to conclusion"), {
+      target: { value: "precludes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove premise 1" }));
+    expect(warning().textContent).toContain(
+      "P6 alone would have to preclude J10",
+    );
+  });
+
+  it("goes when a second premise comes back", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Remove premise 2" }));
+    fireEvent.keyDown(document.activeElement, { key: "z", ctrlKey: true });
+    expect(warning()).toBeUndefined();
+  });
+});

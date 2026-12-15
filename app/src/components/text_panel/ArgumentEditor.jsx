@@ -27,6 +27,7 @@ import { pickerWidth, slotSource } from "../user_edits/addPanelShared.js";
 import {
   argumentFormProblem,
   initialArgumentForm,
+  narrowedTo,
   sourceOptions,
   sourcePatch,
   trimmedForm,
@@ -66,7 +67,7 @@ export function ArgumentEditor({
     onSave: (form) => onSave(trimmedForm(form)),
     onCancel,
   });
-  const { form, change, focusNext } = editor;
+  const { form, initial, change, focusNext } = editor;
   const { premises, conclusion } = form;
   const options = sourceOptions(elements);
   const type = argumentRelationType(premises.length, form.negated);
@@ -101,6 +102,8 @@ export function ArgumentEditor({
     }));
     focusNext(`premise-${premises.length}`);
   };
+
+  const narrowed = narrowedTo(initial, form);
 
   /**
    * One line: where its statement comes from, the statement, and — for a
@@ -215,6 +218,18 @@ export function ArgumentEditor({
           {premises.length > 1 ? "Jointly preclude" : "Precludes"}
         </option>
       </select>
+      {narrowed && (
+        // Where the inference is chosen, which is where it changed. Not a
+        // problem that stops the save — one premise can be all an argument
+        // needs — but a claim the reader may not mean to make. Plain ink:
+        // the amber of `undermines` is unreadable on the light panel.
+        <div
+          aria-live="polite"
+          style={{ ...NOTE_STYLE, color: C.text, gridColumn: "1 / -1" }}
+        >
+          <b>One premise left:</b> {narrowed}
+        </div>
+      )}
       {/* Swapped or reworded like a premise, never taken out: without a
           conclusion there is no argument left to revise. */}
       {line({

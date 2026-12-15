@@ -116,3 +116,30 @@ export function trimmedForm(form) {
     explanation: form.explanation,
   };
 }
+
+/**
+ * What a joint argument cut down to one premise now claims, or null where it
+ * was not: the one premise has to establish the conclusion on its own, which
+ * is a stronger claim than the premises made together, and easy to make
+ * without meaning to by taking out the others.
+ *
+ * @param {Object} initial - The form as the argument stood.
+ * @param {Object} form - As it would be saved.
+ * @returns {string|null}
+ */
+export function narrowedTo(initial, form) {
+  if (initial.premises.length < 2 || form.premises.length !== 1) return null;
+  const name = (slot, fallback) => slot.id ?? fallback;
+  const premise = name(form.premises[0], "the new premise");
+  const conclusion = name(form.conclusion, "the conclusion");
+  const together = initial.premises.map((p) => p.id ?? "a new premise");
+  const verb = form.negated ? "preclude" : "entail";
+  return `${premise} alone would have to ${verb} ${conclusion}, a stronger claim than ${joinAnd(together)} made together.`;
+}
+
+/** "J7", "J7 and P6", "J7, P6 and J4". */
+function joinAnd(items) {
+  return items.length < 2
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}

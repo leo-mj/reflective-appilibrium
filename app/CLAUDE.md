@@ -456,7 +456,14 @@ top-right corner, then a rule and the stats under the statement.
   Entails/Precludes select, Escape drops everything. **One save, one step**
   (`onReviseArgument`, `handleArgumentRevise`), never field by field: a
   premise taken out replaces the argument, and saving each field would
-  replace it once per field. It was a dialog (`ReviseArgumentModal`) until
+  replace it once per field. **A joint argument cut to one premise is
+  warned about** (`narrowedTo` in `argumentForm.js`), under the
+  Entails/Precludes picker: "One premise left: J7 alone would have to entail
+  J10, a stronger claim than J7 and P6 made together." Easily made without
+  meaning to by taking the others out; not a problem that stops the save,
+  since one premise can be all an argument needs. In the text colour, the
+  amber of `undermines` being unreadable on the light panel, and
+  `aria-live`, so a screen reader hears it arrive. It was a dialog (`ReviseArgumentModal`) until
   the user asked for the premises to be edited where they are read. While it
   is open the header row only names the argument — its pill is disabled,
   since selecting rebuilds the panel under the editor — and the actions stand
