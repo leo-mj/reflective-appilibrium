@@ -322,8 +322,8 @@ top-right corner, then a rule and the stats under the statement.
   same place on every card — element, relation and argument alike — and take
   no width: the statement runs the card's full width, and shown, they cover
   the end of its first line, over a soft edge of the panel's ground (`fade`,
-  element cards; a relation's first row is badges, often tinted by
-  selection). Three placements came before it and were dropped: floated
+  element cards; a relation's first row is badges and its pill). Three
+  placements came before it and were dropped: floated
   beside the text, they stood somewhere different on every card; in a column
   of their own, that column stood about 66px empty beside every card the
   pointer was not on; under the badge, badge and icons stood about 54px, so
@@ -371,16 +371,40 @@ top-right corner, then a rule and the stats under the statement.
 - **The details toggle is ☰ → Text panel → Card details** (below), the rule
   goes with the stats when they are folded, and the gaps between cards are
   8px, not 14.
-- **A joint argument carries one set of actions**, level with the header that
-  names it ("Argument · 2 premises"): revising or withdrawing any premise acts
-  on the whole argument, and buttons on every premise row read as though one
-  could be revised alone. **Withdraw is drawn as quietly as Revise, and not
-  red**: the icons tell them apart, a louder Withdraw drew the eye to the one
-  action that takes an element out, and a withdrawal is undone by Reinstate —
-  red is kept for what cannot be taken back. **And it is named in one row**,
-  "J7 ∧ P6 → jointly entail → J10", premises sorted: a row a premise, each
-  "J7 jointly entails J10", read as claims each premise makes alone, which a
-  joint step is exactly not.
+- **Arguments and relations share one layout** (`LinkBody`), whatever the
+  relation and however many premises:
+  1. **A header row naming it**, "J7 ∧ P6 (jointly entail) J10", the
+     premises sorted, so the card is found at a glance down a list. One row
+     for a joint argument: a row a premise, each "J7 jointly entails J10",
+     read as claims each premise makes alone, which a joint step is exactly
+     not.
+  2. **Each sentence beside its id**, the ids in a column of their own, so
+     the sentences can be told apart and a long one wraps under its own
+     text. **Both sets of ids stay**: the header's identify the card, these
+     its sentences. The conclusion's line opens with "Therefore:" (or
+     "Therefore not:" for a preclusion) in bold, rather than taking a line of
+     its own and leaving an empty one above every premise.
+  3. **The explanation, then the details**: origin, step and status, folded
+     with an element card's (☰ → Text panel → Card details) and shown on the
+     selected card whatever the fold says. The status was a chip in an
+     argument's header row and a field on a relation's card; it is a field on
+     both.
+- **The relation is a pill** (`LinkPill`), boxed like the badges either side
+  of it, and is the card's select button. Selection and the keyboard's focus
+  ring it as they ring an element's badge. It was the type in bold coloured
+  text between arrows (`→ entails →`, `⇒ precludes ⇒`, the second reading as
+  "implies"), and a ring round that, over the row's selected tint, looked like
+  something gone wrong. The arrows went with it: the badges on either side
+  already show which way it runs.
+- **An argument carries one set of actions**, level with its header row:
+  revising or withdrawing any premise acts on the whole argument, and buttons
+  on every premise row read as though one could be revised alone. A joint
+  argument had a header of its own, "Argument · 2 premises", which a
+  one-premise argument lacked; the header row names both. **Withdraw is
+  drawn as quietly as Revise, and not red**: the icons tell them apart, a
+  louder Withdraw drew the eye to the one action that takes an element out,
+  and a withdrawal is undone by Reinstate — red is kept for what cannot be
+  taken back.
 - **A click into the statement rewords it in place** (`Statement` in
   `TextTabCards.jsx`), the caret where the click landed (`offsetAtPoint`,
   counted over the whole wording, a search's marks included; at the end where
@@ -401,14 +425,35 @@ top-right corner, then a rule and the stats under the statement.
   status — so a revision asks for nothing unless it reinstates. A simulation
   result's key (`simulationInputKey`) still tells `active` from `revised`, so
   the first rewording of an active element marks a result stale.
-- **Explanations are reworded the same way** (`EditableText`, which the
-  statement uses too): a relation's, and an argument's for every premise at
-  once, through `handleReviseExplanation` — the Revise dialog's bookkeeping
-  (`reviseRelation`). Unlike a statement an explanation may be emptied, and
-  one with none offers "Add an explanation" where it can be edited — on the
-  card under the pointer or selected only (`[data-empty]` in `index.css`),
-  taken out of the layout otherwise, and always shown where there is no hover.
-  On every card without one it was a line of clutter down the list.
+- **A relation's explanation is reworded the same way** (`EditableText`,
+  which the statement uses too), through `handleReviseExplanation` — the
+  Revise dialog's bookkeeping (`reviseRelation`). Unlike a statement an
+  explanation may be emptied, and one with none offers "Add an explanation"
+  where it can be edited — on the card under the pointer or selected only
+  (`[data-empty]` in `index.css`), taken out of the layout otherwise, and
+  always shown where there is no hover. On every card without one it was a
+  line of clutter down the list.
+- **An argument is revised on its card, all of it at once**
+  (`text_panel/ArgumentEditor.jsx`; root `CLAUDE.md`, "Revising an
+  argument"). Revise, Enter or F2, or a click into a sentence or the
+  explanation (`OpeningText` for the explanation and its "Add an
+  explanation") turns the card's sentences and explanation into the editor,
+  opened at the line clicked with the caret where the click landed
+  (`clickCaret` in `caretOffset.js`, counted over the wording and not
+  "Therefore:"). Each line is a source picker in the id column and its wording
+  beside it; ✕ takes a premise out, "+ premise" adds one. Enter in a field
+  saves, Shift+Enter is a new line, Ctrl/⌘+Enter saves from a picker or the
+  Entails/Precludes select, Escape drops everything. **One save, one step**
+  (`onReviseArgument`, `handleArgumentRevise`), never field by field: a
+  premise taken out replaces the argument, and saving each field would
+  replace it once per field. It was a dialog (`ReviseArgumentModal`) until
+  the user asked for the premises to be edited where they are read. While it
+  is open the header row only names the argument — its pill is disabled,
+  since selecting rebuilds the panel under the editor — and the actions stand
+  aside. On close the card takes the focus back itself, a cancel rebuilding
+  nothing for `keep` to act on; where saving replaced the argument, `keep`
+  hands it to the replacing argument's card. Not on History's past steps
+  (`onReviseArgument` null there), where the card has no Revise at all.
 - **Confidence is set from the card**: a click on its value opens the three
   presets (`ConfidenceField`), and picking one is a step
   (`handleSetConfidence`). **A revision, here as in the Revise dialog**: the
@@ -829,8 +874,8 @@ relation and an element, walk the cards, open Revise, Tab, Escape.
 **The cards are one list** (`text_panel/cardFocus.js`): one Tab stop, the
 arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
 Home/End from card to card. On a card, **Enter** (or F2) opens its statement —
-an argument's or relation's explanation — for rewording, and Enter or Escape
-there hands the focus back to the card. **Space selects**. A card's own
+a relation's explanation, an argument's editor at its first premise — for
+rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. A card's own
 controls are tabbed to from that card only. Each card had been four or five
 Tab stops, and the thirtieth over a hundred presses away.
 
@@ -900,7 +945,7 @@ What the first walk found, and what fixed it:
 
 - **A section folds by a button** (`SectionHeader`, `aria-expanded`), beside
   its "+" rather than around it. It was the header's click, on a div.
-- **A relation row is selected by a button** (`RowSelect`, the type between its
+- **A relation row is selected by a button** (`LinkPill`, the type between its
   ends, `aria-pressed`, named "Select relation: J1 supports P1"). The row was a
   clickable div; its end badges were buttons that said "Select J1" and, their
   click bubbling, selected the relation — so they are `inert` in a row now.

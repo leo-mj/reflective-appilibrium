@@ -72,22 +72,8 @@ export const CARD_STYLE = {
 };
 
 /**
- * A relation's or an argument premise's row: what the item is (its two ends)
- * and, for a premise, its status chip. The actions are not in it: they have
- * the card's own right-hand column ({@link cardGrid}).
- *
- * Narrow, the chip drops to a line of its own — see {@link cardChips}.
- */
-export const cardHeader = {
-  display: "flex",
-  alignItems: "center",
-  flexWrap: "wrap",
-};
-
-/**
- * What the card is about — the id badge, or a relation's from/type/to. Grouped
- * so it wraps as a unit rather than scattering its parts across the lines that
- * the chips and the buttons are using.
+ * What the card is about — the id badge, or a relation's badges and the pill
+ * between them. Grouped so it wraps as a unit.
  */
 export const cardIdentity = {
   display: "flex",
@@ -172,20 +158,6 @@ export const cardDivider = {
   paddingTop: 5,
   borderTop: `1px solid ${C.border}`,
 };
-
-/**
- * The one chip that stays in a header row: the status of a single premise in an
- * argument card, which belongs to its own line rather than to the card.
- *
- * @param {boolean} isWide - Narrow gives it a line of its own.
- */
-export const cardChips = (isWide) => ({
-  display: "flex",
-  alignItems: "center",
-  gap: 4,
-  flexWrap: "wrap",
-  ...(isWide ? null : { order: 1, flexBasis: "100%" }),
-});
 
 export const META_LABEL_STYLE = {
   fontSize: 11,

@@ -125,6 +125,7 @@ export function TextTab({
   onReviseText = null,
   onSetConfidence = null,
   onReviseExplanation = null,
+  onReviseArgument = null,
   onEditRelRequest,
   onWithdrawRequest,
   onWithdrawRelRequest,
@@ -401,6 +402,8 @@ export function TextTab({
         onReviseText,
         onSetConfidence,
         onReviseExplanation,
+        // Absent, an argument card is read only.
+        onReviseArgument,
         onEditRelRequest,
         onWithdrawRequest,
         onWithdrawRelRequest,

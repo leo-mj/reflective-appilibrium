@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// Revising a relation that is not an argument step. An argument has a dialog
-// of its own, ReviseArgumentModal, which takes its premises too.
+// Revising a relation that is not an argument step. An argument is revised on
+// its own card (text_panel/ArgumentEditor.jsx), which takes its premises too.
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 

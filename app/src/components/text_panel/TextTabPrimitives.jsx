@@ -637,7 +637,8 @@ export function HistoryRoundBanner({ historyView }) {
  * panel's own now, so every card wears these.
  *
  * @param {Object}    props
- * @param {Function}  props.onRevise
+ * @param {Function} [props.onRevise] - Absent where the item cannot be
+ *   revised from here: an argument on History's past steps.
  * @param {Function} [props.onWithdraw]
  * @param {Function} [props.onReinstate]
  * @param {string}   [props.label] - The group's name, for a screen reader:
@@ -657,9 +658,11 @@ export function ActionButtons({
       aria-label={label}
       style={{ display: "flex", gap: 6, flexShrink: 0 }}
     >
-      <IconAction name="Revise" onClick={onRevise}>
-        <EditIcon size="11px" />
-      </IconAction>
+      {onRevise && (
+        <IconAction name="Revise" onClick={onRevise}>
+          <EditIcon size="11px" />
+        </IconAction>
+      )}
       {onWithdraw && (
         // As quiet as Revise: the icons tell the two apart, and a louder
         // Withdraw on every card drew the eye to the one action that takes an
@@ -699,8 +702,7 @@ export function ActionButtons({
  *   with what its first row holds.
  * @param {boolean} [props.fade] - A soft edge of the panel's ground behind the
  *   icons, for a card whose first line is text running under them. A
- *   relation's or argument's first row is badges, often tinted by selection,
- *   which a patch of ground would show up.
+ *   relation's or argument's first row is badges and a pill, which need none.
  */
 export function CardActions({ top = 0, fade = false, children }) {
   return (

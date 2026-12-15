@@ -173,13 +173,19 @@ the Argdown export does not.
 
 #### Revising an argument
 
-Revise on an argument opens `ReviseArgumentModal`, which works on its premises:
-each can be **swapped** for another element or a new statement, **reworded**
-in place — which revises that element itself, everywhere it appears — or
-**taken out**, and premises can be added. The conclusion can be swapped or
-reworded the same way, but never taken out. Entails/Precludes and the
-explanation are there too. It is all one step, one log entry and one undo
-(`handleArgumentRevise` in `useRelationActions`).
+An argument is revised **on its own card, not in a dialog**: Revise, Enter or
+F2 on the card, or a click into one of its sentences or its explanation turns
+the card into its editor (`text_panel/ArgumentEditor.jsx`, the form logic in
+`user_edits/argumentForm.js`), opened at the line clicked. Each premise can be
+**swapped** for another element or a new statement, **reworded** in place —
+which revises that element itself, everywhere it appears — or **taken out**,
+and premises can be added. The conclusion can be swapped or reworded the same
+way, but never taken out. Entails/Precludes and the explanation are there too.
+Enter in a field saves, Escape drops it all. **It is all one step**, one log
+entry and one undo (`handleArgumentRevise` in `useRelationActions`), saved
+together rather than field by field — a premise taken out replaces the
+argument, and saving each field would replace it once per field, each a
+version History shows. A relation that is not an argument keeps its dialog.
 
 - **The same premises and conclusion** — only type, explanation or wording
   changed — revise the argument in place, as any relation is revised.

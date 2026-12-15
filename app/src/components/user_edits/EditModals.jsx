@@ -5,7 +5,6 @@
 
 import { EditModal } from "./EditModal.jsx";
 import { EditRelationModal } from "./EditRelationModal.jsx";
-import { ReviseArgumentModal } from "./ReviseArgumentModal.jsx";
 import { WithdrawReasonModal } from "./WithdrawReasonModal.jsx";
 import { argumentRelationsOf } from "../../utils/stateUtils.js";
 
@@ -16,16 +15,15 @@ export function EditModals({
   editingRel,
   setEditingRel,
   onRelEditSave,
-  onArgumentSave,
   relations,
-  elements = [],
   argumentsOnly,
   round,
   withdrawingId,
   onWithdrawConfirm,
   onWithdrawCancel,
 }) {
-  // An argument has a dialog of its own, since its premises are what it is.
+  // An argument is revised in its own card (`ArgumentEditor`), never here:
+  // this dialog would take one link of it for the whole.
   const argument = editingRel && argumentRelationsOf(relations, editingRel);
   return (
     <>
@@ -35,15 +33,6 @@ export function EditModals({
           currentRound={round}
           onSave={onEditSave}
           onCancel={() => setEditingEl(null)}
-        />
-      )}
-      {editingRel && argument && (
-        <ReviseArgumentModal
-          argument={argument}
-          elements={elements}
-          currentRound={round}
-          onSave={onArgumentSave}
-          onCancel={() => setEditingRel(null)}
         />
       )}
       {editingRel && !argument && (

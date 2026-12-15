@@ -18,9 +18,7 @@ import {
   CARD_STYLE,
   META_LABEL_STYLE,
   CONTENT_FONT_SIZE,
-  cardHeader,
   cardIdentity,
-  cardChips,
   cardStats,
   cardDivider,
   cardGrid,
@@ -47,12 +45,13 @@ import {
   cardKeyDown,
   useCardFocusList,
 } from "./cardFocus.js";
+import { clickCaret } from "./caretOffset.js";
+import { ArgumentEditor } from "./ArgumentEditor.jsx";
 import { Citation, CITATION_CAVEAT } from "../Citation.jsx";
 import { Tooltip } from "../Tooltip.jsx";
 import {
   MetaChip,
   Badge,
-  StatusLabel,
   StatusField,
   StatField,
   StatSection,
@@ -74,35 +73,6 @@ export {
 } from "./TextTabPrimitives.jsx";
 
 // ─── Statement ────────────────────────────────────────────────────────────────
-
-/**
- * How many characters into `box`'s text the point `(x, y)` falls, or null
- * where the browser cannot say (jsdom; a point outside the box). Counted over
- * the box's text, which is the statement's wording whole — a search's marks
- * split it into runs but add nothing to it.
- *
- * @param {HTMLElement|null} box
- * @param {number} x
- * @param {number} y
- * @returns {number|null}
- */
-function offsetAtPoint(box, x, y) {
-  if (!box) return null;
-  let node = null;
-  let offset = 0;
-  if (document.caretPositionFromPoint) {
-    const pos = document.caretPositionFromPoint(x, y);
-    if (pos) ({ offsetNode: node, offset } = pos);
-  } else if (document.caretRangeFromPoint) {
-    const range = document.caretRangeFromPoint(x, y);
-    if (range) ({ startContainer: node, startOffset: offset } = range);
-  }
-  if (!node || !box.contains(node)) return null;
-  const before = document.createRange();
-  before.setStart(box, 0);
-  before.setEnd(node, offset);
-  return before.toString().length;
-}
 
 /**
  * Text on a card that a click opens for rewording in place: an element's
@@ -156,7 +126,6 @@ function EditableText({
       onEditingChange?.(value !== null);
   };
   const fieldRef = useRef(null);
-  const boxRef = useRef(null);
   // Enter saves and the field then unmounts, and some browsers report that as
   // a blur too: this is what keeps one press from being saved twice.
   const open = useRef(false);
@@ -249,31 +218,53 @@ function EditableText({
     );
   }
 
+  return (
+    <OpeningText
+      text={text}
+      placeholder={placeholder}
+      style={style}
+      onOpen={
+        onSave &&
+        ((at) => {
+          caretAt.current = at;
+          open.current = true;
+          setDraft(text ?? "");
+        })
+      }
+    >
+      {children}
+    </OpeningText>
+  );
+}
+
+/**
+ * Card text that a click opens for editing, as it is drawn closed: an
+ * `EditableText`'s, or the argument card's explanation, which opens the card's
+ * editor. A placeholder stands where there is no text, to be clicked.
+ *
+ * @param {Object}        props
+ * @param {string}        props.text
+ * @param {string}        [props.placeholder]
+ * @param {function|null} props.onOpen - `(caret)`: where in the text the click
+ *   landed, null at none. Absent, it is only text.
+ * @param {Object}        props.style
+ * @param {React.ReactNode} props.children - The text as drawn.
+ */
+function OpeningText({ text, placeholder, onOpen, style, children }) {
   const empty = !text;
-  if (empty && !(onSave && placeholder)) return null;
+  if (empty && !(onOpen && placeholder)) return null;
   return (
     <div
-      ref={boxRef}
       className="card-statement"
-      data-editable={onSave ? "" : undefined}
+      data-editable={onOpen ? "" : undefined}
       // Shown only on the card being worked on (index.css): on every card
       // without an explanation it was a line of clutter down the list.
       data-empty={empty || undefined}
       onClick={
-        onSave
+        onOpen
           ? (ev) => {
-              const sel = window.getSelection?.();
-              if (
-                sel &&
-                !sel.isCollapsed &&
-                boxRef.current?.contains(sel.anchorNode)
-              )
-                return;
-              caretAt.current = empty
-                ? null
-                : offsetAtPoint(boxRef.current, ev.clientX, ev.clientY);
-              open.current = true;
-              setDraft(text ?? "");
+              const at = clickCaret(ev, ev.currentTarget);
+              if (at !== undefined) onOpen(empty ? null : at);
             }
           : undefined
       }
@@ -726,42 +717,51 @@ export function ElementCard({ e, dim, framed = true }) {
   );
 }
 
-// ─── Selecting a relation row ─────────────────────────────────────────────────
+// ─── Arguments and relations: the shared layout ───────────────────────────────
 
 /**
- * The button a relation row is selected by — its type, written between its
- * ends. The row takes a click anywhere, for a mouse; this is what a keyboard
- * reaches, and what a screen reader hears. It has no handler of its own: its
- * click bubbles to the row's, so the two cannot come apart.
+ * The relation in a card's header row — "jointly entail", "supports" — drawn
+ * as a pill the size of the badges either side of it, and the button the card
+ * is selected by. Boxed like a badge so that selection and the keyboard's
+ * focus ring it as they ring an element's badge: a ring round bare text, with
+ * arrows in it, read as something gone wrong. The arrows went with it; the
+ * premises on its left and the conclusion on its right already say which way
+ * it runs.
  *
- * The row was a clickable div, which no keyboard reached. What a keyboard did
- * reach were the badges of its ends, whose click bubbled to the row and
- * selected the relation while they announced "Select J1" — so they are inert
- * in a row now, and this does the selecting it names.
+ * It has no handler of its own: its click bubbles to the row's, so the two
+ * cannot come apart. The row's badges are inert — as buttons they announced
+ * "Select J1" and selected the relation by bubbling.
  *
  * @param {{ pressed: boolean, label: string, color: string,
  *   children: React.ReactNode }} props
  */
-function RowSelect({ pressed, label, color, children }) {
+function LinkPill({ pressed, label, color, disabled = false, children }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       aria-label={label}
+      // Disabled while its card is being revised: selecting rebuilds the
+      // panel, which is no thing to do under an open editor.
+      disabled={disabled}
       // The card keeps the focus once selecting has rebuilt the panel.
-      data-card-select
+      data-card-select={disabled ? undefined : ""}
       style={{
-        all: "unset",
-        color,
-        fontSize: 11,
+        // The badge's box (`Badge`), so the row stands level.
+        fontFamily: "inherit",
+        fontSize: 12,
         fontWeight: "bold",
-        cursor: "pointer",
-        // Pressed, the badge's selected ring (`Badge`). Otherwise the focus
-        // ring, which `all: unset` takes with it: this puts it back.
-        outline: pressed ? `2px solid ${color}` : "revert",
-        outlineOffset: pressed ? 2 : undefined,
+        lineHeight: 1.8,
+        padding: "1px 7px",
         borderRadius: 4,
-        // The keyboard's mark on its card, in the row's colour (index.css).
+        border: `1px solid ${color}`,
+        background: `color-mix(in srgb, ${color} 12%, transparent)`,
+        color,
+        cursor: disabled ? "default" : "pointer",
+        whiteSpace: "nowrap",
+        // Selected, the ring a selected badge wears.
+        ...(pressed && { outline: `2px solid ${color}`, outlineOffset: 2 }),
+        // The keyboard's mark on its card, in the same colour (index.css).
         "--select-ring": color,
       }}
     >
@@ -770,39 +770,176 @@ function RowSelect({ pressed, label, color, children }) {
   );
 }
 
-// ─── Argument card (grouped jointly_entails) ──────────────────────────────────
+/**
+ * A relation's or argument's card, laid out the same way for both: the header
+ * row naming it by its badges and its relation, then each sentence beside its
+ * id, then the explanation, then the details. The header is for finding the
+ * card in a list at a glance; the ids beside the sentences tell the sentences
+ * apart.
+ *
+ * @param {Object} props
+ * @param {React.ReactNode} props.from - The badges on the pill's left.
+ * @param {React.ReactNode} props.pill
+ * @param {React.ReactNode} props.to - The badge on its right.
+ * @param {function|null} props.onSelect - A click anywhere on the header row;
+ *   null while the card is being revised, when the row is only a name.
+ * @param {Array<{ id: string, conclusion?: React.ReactNode,
+ *   onOpen?: function(number|null): void }>} props.sentences - `onOpen`, where
+ *   a click into the wording opens it, given where in the wording it landed.
+ * @param {React.ReactNode} [props.editor] - In place of the sentences and
+ *   explanation, while the card is being revised.
+ */
+function LinkBody({
+  from,
+  pill,
+  to,
+  onSelect,
+  sentences,
+  explanation,
+  details,
+  editor,
+}) {
+  const { state, badgeColor, search } = useContext(Ctx);
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div
+        // Selecting the relation clears any element selection itself:
+        // `onSelectRel` and `onSelect` are coupled (see useREActions). It used
+        // to call `onSelect(() => null)` after, to undo the selection a badge
+        // in the row had just made — and being coupled, that cleared the
+        // relation it had just selected, so no row ever selected anything.
+        // Selects the card, so a click on it hands the card the focus.
+        data-card-row={onSelect ? "" : undefined}
+        onClick={onSelect ?? undefined}
+        style={{
+          ...cardIdentity,
+          cursor: onSelect ? "pointer" : "default",
+          marginBottom: 6,
+        }}
+      >
+        {from}
+        {pill}
+        {to}
+      </div>
+      {editor ?? (
+        <>
+          {/* Each sentence beside its id, the ids in a column of their own so
+              a sentence that wraps runs on under its own text. */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "max-content minmax(0, 1fr)",
+              columnGap: 8,
+              rowGap: 4,
+              marginBottom: 6,
+              fontSize: CONTENT_FONT_SIZE,
+              lineHeight: 1.5,
+              color: C.text,
+            }}
+          >
+            {sentences.map(({ id, conclusion, onOpen }) => {
+              const el = state.elements.find((e) => e.id === id);
+              if (!el) return null;
+              return (
+                <Fragment key={id}>
+                  <span style={{ color: badgeColor(id), fontWeight: "bold" }}>
+                    {id}
+                  </span>
+                  <span
+                    className={onOpen ? "card-statement" : undefined}
+                    data-editable={onOpen ? "" : undefined}
+                    onClick={
+                      onOpen &&
+                      ((ev) => {
+                        // Counted over the wording, not "Therefore:".
+                        const at = clickCaret(
+                          ev,
+                          ev.currentTarget.querySelector("[data-wording]"),
+                        );
+                        if (at !== undefined) onOpen(at);
+                      })
+                    }
+                  >
+                    {conclusion}
+                    <span data-wording>
+                      <Highlight text={el.text} query={search} />
+                    </span>
+                  </span>
+                </Fragment>
+              );
+            })}
+          </div>
+          {explanation}
+        </>
+      )}
+      {details}
+    </div>
+  );
+}
 
+/**
+ * A relation's or argument's details — origin, added, status — folded with an
+ * element card's, from the text panel's bar, and shown on the selected card
+ * whatever the fold says (`cardDetails`).
+ */
+function LinkDetails({ rel, selected }) {
+  const { state } = useContext(Ctx);
+  const showDetails = useCardDetails();
+  return (
+    <div
+      data-card-details
+      style={{
+        ...cardDivider,
+        display: showDetails || selected ? "block" : "none",
+      }}
+    >
+      <div style={cardStats}>
+        {rel.origin && (
+          <StatField label="Origin" title={rel.origin}>
+            {rel.origin}
+          </StatField>
+        )}
+        {rel.addedRound && (
+          <StatField label="Added">
+            {stepLabel(state, rel.addedRound)}
+          </StatField>
+        )}
+        <StatusField tag={statusTag(rel, state.round)} />
+      </div>
+    </div>
+  );
+}
+
+// ─── Argument card ────────────────────────────────────────────────────────────
+
+/**
+ * An argument's card. It is also where the argument is revised: the pencil,
+ * Enter or F2, or a click into a sentence or the explanation, turns the
+ * sentences and explanation into the argument's editor (`ArgumentEditor`) —
+ * the click opening it at the line it landed on — and saving it is one step.
+ */
 export function ArgumentCard({ rels, dim }) {
   const {
     state,
     selectedRel,
     onSelectRel,
-    onEditRelRequest,
-    onReviseExplanation,
+    onReviseArgument,
     onWithdrawRelRequest,
     onReinstateRel,
-    badgeColor,
     search,
-    isWide,
   } = useContext(Ctx);
-  // While the explanation is open, the actions stand aside.
-  const [editing, setEditing] = useState(false);
-  const cardRef = useRef(null);
-  const editRef = useRef(null);
+  // The line the editor opens at, while it is open: `{ line, caret }`.
+  const [revising, setRevising] = useState(null);
   const list = useCardFocusList();
   const key = cardKey.argument(rels);
   const isSel = rels.some((r) => r === selectedRel);
   const conclusionId = rels[0].to;
   // Revising or withdrawing any premise of an argument acts on all of them
-  // (useRelationActions), so a joint argument carries one set of actions, in a
-  // header of its own; its rows keep only what is theirs. Buttons on every row
-  // read as though one premise could be revised or withdrawn alone. A
-  // one-premise argument has one row, which keeps its buttons as a relation's.
+  // (useRelationActions), so the card carries one set of actions, level with
+  // the header row naming the argument, however many premises it has.
   const joint = rels.length > 1;
   const r0 = rels[0];
   const premiseIds = rels.map((r) => r.from).sort(sortElementIds);
-  // The statements under the row, in the row's order.
-  const allNodeIds = [...new Set([...premiseIds, conclusionId])];
   const precludes = r0.type === "precludes" || r0.type === "jointly_precludes";
   // Plural for premises taken together: "J7 ∧ P6 jointly entail J10".
   const verb = joint
@@ -812,31 +949,37 @@ export function ArgumentCard({ rels, dim }) {
     : precludes
       ? "precludes"
       : "entails";
-  // In the card's right-hand column, as on every card. For a joint argument it
-  // stands level with the header naming the argument; for a one-premise one,
-  // level with its one row.
-  const actions = (
-    <ActionButtons
-      label={
-        joint
-          ? `Argument actions: ${premiseIds.join(", ")} to ${conclusionId}`
-          : undefined
-      }
-      onRevise={() => onEditRelRequest(r0)}
-      onWithdraw={
-        r0.status !== "withdrawn" ? () => onWithdrawRelRequest(r0) : null
-      }
-      onReinstate={r0.status === "withdrawn" ? () => onReinstateRel(r0) : null}
-    />
-  );
+  const select = () => onSelectRel((prev) => (rels.includes(prev) ? null : r0));
+  // Absent on History's past steps, where the card is only read.
+  const openAt = onReviseArgument
+    ? (line, caret = null) => setRevising({ line, caret })
+    : null;
+  // The focus goes back to the card when the editor closes, by the card
+  // itself — a cancel changes nothing else, so the list does not rebuild — or,
+  // where saving replaced the argument, to the card of the one that replaced
+  // it, by the list once it has rebuilt.
+  const cardRef = useRef(null);
+  const refocus = useRef(false);
+  const close = (argumentId = r0.argumentId) => {
+    setRevising(null);
+    if (argumentId === r0.argumentId) refocus.current = true;
+    else list?.keep(cardKey.argument([{ argumentId }]));
+  };
+  useLayoutEffect(() => {
+    if (revising || !refocus.current) return;
+    refocus.current = false;
+    // Only where the closing dropped it: a click elsewhere keeps its place.
+    const active = document.activeElement;
+    if (!active || active === document.body)
+      cardRef.current?.focus({ preventScroll: true });
+  }, [revising]);
 
   return (
     <div
-      // Its actions show under the pointer, with the focus or while selected
-      // (index.css, `.text-card`).
+      // Its actions show under the pointer (index.css, `.text-card`).
       className="text-card"
       data-selected={isSel || undefined}
-      data-editing={editing || undefined}
+      data-editing={revising ? "" : undefined}
       ref={cardRef}
       data-card-key={key}
       role="group"
@@ -845,171 +988,114 @@ export function ArgumentCard({ rels, dim }) {
         cardKeyDown(ev, {
           cardKey: key,
           list,
-          onSelect: () =>
-            onSelectRel((prev) => (rels.includes(prev) ? null : r0)),
-          onEdit: () => editRef.current?.open(),
+          onSelect: revising ? () => {} : select,
+          onEdit: openAt && !revising ? () => openAt("premise-0") : undefined,
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
       style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
     >
-      <div style={{ minWidth: 0 }}>
-        {joint && (
-          <div
-            style={{
-              ...cardIdentity,
-              // The buttons' height, so the label stands level with them.
-              minHeight: 26,
-              marginBottom: 4,
-              fontSize: 10,
-              color: C.dim,
-              letterSpacing: 1,
-              textTransform: "uppercase",
-            }}
+      <LinkBody
+        onSelect={revising ? null : select}
+        // One row for the whole argument — "J7 ∧ P6 (jointly entail) J10". A
+        // row a premise, each "J7 jointly entails J10", read as separate
+        // claims, which a joint step is exactly not: no premise entails the
+        // conclusion alone.
+        from={premiseIds.map((id, i) => (
+          <Fragment key={id}>
+            {i > 0 && (
+              <span aria-hidden="true" style={{ color: C.dim }}>
+                ∧
+              </span>
+            )}
+            <Badge id={id} inert />
+          </Fragment>
+        ))}
+        pill={
+          <LinkPill
+            pressed={isSel}
+            // Premises sorted, as the row draws them, so a name does not
+            // change with the order the relations happen to be stored in.
+            label={`Select argument: ${premiseIds.join(", ")} ${verb} ${conclusionId}`}
+            color={C[r0.type] ?? C.jointly_entails}
+            disabled={!!revising}
           >
-            Argument · {rels.length} premises
-          </div>
-        )}
-        {/* One row for the whole argument — "J7 ∧ P6 → jointly entail → J10".
-            A row a premise, each "J7 jointly entails J10", read as separate
-            claims, which a joint step is exactly not: no premise entails the
-            conclusion alone. */}
-        <div
-          // Selecting the relation clears any element selection itself:
-          // `onSelectRel` and `onSelect` are coupled (see useREActions). It
-          // used to call `onSelect(() => null)` after, to undo the selection a
-          // badge in the row had just made — and being coupled, that cleared
-          // the relation it had just selected, so no row ever selected
-          // anything. The badges are inert here now (`RowSelect`).
-          // Selects the card, so a click on it hands the card the focus.
-          data-card-row
-          onClick={() =>
-            onSelectRel((prev) => (rels.includes(prev) ? null : r0))
-          }
-          style={{
-            ...cardHeader,
-            gap: 5,
-            cursor: "pointer",
-            borderRadius: 4,
-            padding: "2px 4px",
-            margin: "0 -4px 4px",
-            background: isSel ? `${C.border}44` : "transparent",
-          }}
-        >
-          <div style={cardIdentity}>
-            {premiseIds.map((id, i) => (
-              <Fragment key={id}>
-                {i > 0 && (
-                  <span aria-hidden="true" style={{ color: C.dim }}>
-                    ∧
+            {verb}
+          </LinkPill>
+        }
+        to={<Badge id={conclusionId} inert />}
+        sentences={[
+          ...premiseIds.map((id, i) => ({
+            id,
+            onOpen: openAt && ((caret) => openAt(`premise-${i}`, caret)),
+          })),
+          {
+            id: conclusionId,
+            onOpen: openAt && ((caret) => openAt("conclusion", caret)),
+            // On the conclusion's own line, ahead of its wording.
+            conclusion: (
+              <b>
+                Therefore
+                {precludes && (
+                  <span
+                    style={{
+                      color: C.jointly_precludes,
+                      fontStyle: "italic",
+                      fontWeight: "normal",
+                    }}
+                  >
+                    {" "}
+                    not
                   </span>
                 )}
-                <Badge id={id} inert />
-              </Fragment>
-            ))}
-            <RowSelect
-              pressed={isSel}
-              // Premises sorted, as the row draws them, so a name does not
-              // change with the order the relations happen to be stored in.
-              label={`Select argument: ${premiseIds.join(", ")} ${verb} ${conclusionId}`}
-              color={C[r0.type] ?? C.jointly_entails}
-            >
-              {precludes ? `⇒ ${verb} ⇒` : `→ ${verb} →`}
-            </RowSelect>
-            <Badge id={conclusionId} inert />
-          </div>
-          <div style={cardChips(isWide)}>
-            {/* The premises' links are withdrawn and reinstated together. */}
-            <StatusLabel tag={statusTag(r0, state.round)} />
-          </div>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            marginBottom: 6,
-            paddingLeft: 4,
-          }}
-        >
-          {allNodeIds.map((id, index) => {
-            const el = state.elements.find((e) => e.id === id);
-            if (!el) return null;
-            return (
-              <div
-                key={id}
-                style={{
-                  fontSize: CONTENT_FONT_SIZE,
-                  color: C.text,
-                  lineHeight: 1.5,
-                }}
-              >
-                <div>
-                  {index == allNodeIds.length - 1 && (
-                    <b>
-                      Therefore
-                      {precludes && (
-                        <span
-                          style={{
-                            color: C.jointly_precludes,
-                            fontStyle: "italic",
-                            fontWeight: "normal",
-                          }}
-                        >
-                          {" "}
-                          not
-                        </span>
-                      )}
-                      :
-                    </b>
-                  )}
-                </div>
-                <span
-                  style={{
-                    color: badgeColor(id),
-                    fontWeight: "bold",
-                    marginRight: 6,
-                  }}
-                >
-                  {id}:
-                </span>
-                <Highlight text={el.text} query={search} />
-              </div>
-            );
-          })}
-        </div>
-        <EditableText
-          text={r0.explanation}
-          label={`Explanation of the argument ${premiseIds.join(", ")} to ${conclusionId}`}
-          onSave={
-            onReviseExplanation && ((text) => onReviseExplanation(r0, text))
+                :{" "}
+              </b>
+            ),
+          },
+        ]}
+        explanation={
+          <OpeningText
+            text={r0.explanation}
+            placeholder="Add an explanation"
+            onOpen={openAt && ((caret) => openAt("explanation", caret))}
+            style={EXPLANATION_STYLE}
+          >
+            <Highlight text={r0.explanation} query={search} />
+          </OpeningText>
+        }
+        editor={
+          revising && (
+            <ArgumentEditor
+              argument={rels}
+              elements={state.elements}
+              focus={revising}
+              onSave={(form) =>
+                close(onReviseArgument(r0, form)?.argumentId ?? r0.argumentId)
+              }
+              onCancel={() => close()}
+            />
+          )
+        }
+        // One origin, step and status for the whole argument: its premises'
+        // links are added, withdrawn and reinstated together.
+        details={<LinkDetails rel={r0} selected={isSel} />}
+      />
+      <CardActions>
+        <ActionButtons
+          label={
+            joint
+              ? `Argument actions: ${premiseIds.join(", ")} to ${conclusionId}`
+              : undefined
           }
-          allowEmpty
-          placeholder="Add an explanation"
-          onEditingChange={setEditing}
-          ref={editRef}
-          onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
-          style={EXPLANATION_STYLE}
-        >
-          <Highlight text={r0.explanation} query={search} />
-        </EditableText>
-        <div style={{ ...cardDivider, ...cardStats }}>
-          {rels[0].origin && (
-            <StatField label="Origin" title={rels[0].origin}>
-              {rels[0].origin}
-            </StatField>
-          )}
-          {/* One round for the whole argument: its relations are added together. */}
-          {rels[0].addedRound && (
-            <StatField label="Added">
-              {stepLabel(state, rels[0].addedRound)}
-            </StatField>
-          )}
-        </div>
-      </div>
-      {/* Level with the header naming the argument, or with the one row's
-          badges, which sit 2px into their row. */}
-      <CardActions top={joint ? 0 : 2}>{actions}</CardActions>
+          onRevise={openAt && (() => openAt("premise-0"))}
+          onWithdraw={
+            r0.status !== "withdrawn" ? () => onWithdrawRelRequest(r0) : null
+          }
+          onReinstate={
+            r0.status === "withdrawn" ? () => onReinstateRel(r0) : null
+          }
+        />
+      </CardActions>
     </div>
   );
 }
@@ -1018,14 +1104,12 @@ export function ArgumentCard({ rels, dim }) {
 
 export function RelationCard({ r, dim }) {
   const {
-    state,
     selectedRel,
     onSelectRel,
     onEditRelRequest,
     onReviseExplanation,
     onWithdrawRelRequest,
     onReinstateRel,
-    badgeColor,
     search,
   } = useContext(Ctx);
   // While the explanation is open, the actions stand aside.
@@ -1034,13 +1118,11 @@ export function RelationCard({ r, dim }) {
   const editRef = useRef(null);
   const list = useCardFocusList();
   const key = cardKey.relation(r);
-  const fromEl = state.elements.find((e) => e.id === r.from);
-  const toEl = state.elements.find((e) => e.id === r.to);
   const isSel = r === selectedRel;
+  const select = () => onSelectRel((prev) => (prev === r ? null : r));
   return (
     <div
-      // Its actions show under the pointer, with the focus or while selected
-      // (index.css, `.text-card`).
+      // Its actions show under the pointer (index.css, `.text-card`).
       className="text-card"
       data-selected={isSel || undefined}
       data-editing={editing || undefined}
@@ -1052,107 +1134,49 @@ export function RelationCard({ r, dim }) {
         cardKeyDown(ev, {
           cardKey: key,
           list,
-          onSelect: () => onSelectRel((prev) => (prev === r ? null : r)),
+          onSelect: select,
           onEdit: () => editRef.current?.open(),
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
       style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
     >
-      <div style={{ minWidth: 0 }}>
-        <div
-          // As in ArgumentCard above.
-          // Selects the card, so a click on it hands the card the focus.
-          data-card-row
-          onClick={() => onSelectRel((prev) => (prev === r ? null : r))}
-          style={{
-            ...cardHeader,
-            gap: 5,
-            cursor: "pointer",
-            borderRadius: 4,
-            padding: "2px 4px",
-            margin: "0 -4px 4px",
-            background: isSel ? `${C.border}44` : "transparent",
-          }}
-        >
-          <div style={cardIdentity}>
-            <Badge id={r.from} inert />
-            <RowSelect
-              pressed={isSel}
-              label={`Select relation: ${r.from} ${r.type} ${r.to}`}
-              color={C[r.type]}
-            >
-              → {r.type} →
-            </RowSelect>
-            <Badge id={r.to} inert />
-          </div>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            marginBottom: 6,
-            paddingLeft: 4,
-          }}
-        >
-          {[fromEl && r.from, toEl && r.to].filter(Boolean).map((id) => {
-            const el = state.elements.find((e) => e.id === id);
-            return (
-              <div
-                key={id}
-                style={{
-                  fontSize: CONTENT_FONT_SIZE,
-                  color: C.text,
-                  lineHeight: 1.5,
-                }}
-              >
-                <span
-                  style={{
-                    color: badgeColor(id),
-                    fontWeight: "bold",
-                    marginRight: 6,
-                  }}
-                >
-                  {id}:
-                </span>
-                <Highlight text={el.text} query={search} />
-              </div>
-            );
-          })}
-        </div>
-        <EditableText
-          text={r.explanation}
-          label={`Explanation of ${r.from} ${r.type} ${r.to}`}
-          onSave={
-            onReviseExplanation && ((text) => onReviseExplanation(r, text))
-          }
-          allowEmpty
-          placeholder="Add an explanation"
-          onEditingChange={setEditing}
-          ref={editRef}
-          onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
-          style={EXPLANATION_STYLE}
-        >
-          <Highlight text={r.explanation} query={search} />
-        </EditableText>
-        <div style={{ ...cardDivider, ...cardStats }}>
-          {r.origin && (
-            <StatField label="Origin" title={r.origin}>
-              {r.origin}
-            </StatField>
-          )}
-          {r.addedRound && (
-            <StatField label="Added">
-              {stepLabel(state, r.addedRound)}
-            </StatField>
-          )}
-          <StatusField tag={statusTag(r, state.round)} />
-        </div>
-      </div>
-      {/* Over the card's top-right corner, as on every card; level with the
-          badges, which sit 2px into their row. */}
-      <CardActions top={2}>
+      <LinkBody
+        onSelect={select}
+        from={<Badge id={r.from} inert />}
+        pill={
+          <LinkPill
+            pressed={isSel}
+            label={`Select relation: ${r.from} ${r.type} ${r.to}`}
+            color={C[r.type]}
+          >
+            {r.type}
+          </LinkPill>
+        }
+        to={<Badge id={r.to} inert />}
+        sentences={[{ id: r.from }, { id: r.to }]}
+        explanation={
+          <EditableText
+            text={r.explanation}
+            label={`Explanation of ${r.from} ${r.type} ${r.to}`}
+            onSave={
+              onReviseExplanation && ((text) => onReviseExplanation(r, text))
+            }
+            allowEmpty
+            placeholder="Add an explanation"
+            onEditingChange={setEditing}
+            ref={editRef}
+            onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
+            style={EXPLANATION_STYLE}
+          >
+            <Highlight text={r.explanation} query={search} />
+          </EditableText>
+        }
+        details={<LinkDetails rel={r} selected={isSel} />}
+      />
+      {/* Over the card's top-right corner, as on every card, level with the
+          header row. */}
+      <CardActions>
         <ActionButtons
           onRevise={() => onEditRelRequest(r)}
           onWithdraw={

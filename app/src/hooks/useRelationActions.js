@@ -121,7 +121,8 @@ export function useRelationActions({
   };
 
   /**
-   * Saves the argument dialog: premises swapped, reworded, taken out or added,
+   * Saves an argument's revision, from its card's editor: premises swapped,
+   * reworded, taken out or added,
    * the conclusion swapped or reworded, and the argument's type and explanation
    * — all one step, one log entry and one undo.
    *
@@ -138,15 +139,17 @@ export function useRelationActions({
    * @param {{ premises: Array<{ id?: string, type?: string, text: string }>,
    *   conclusion?: { id?: string, type?: string, text: string },
    *   negated: boolean, explanation: string }} form
+   * @param {RERelation} [rel] - Any link of the argument; the one being edited
+   *   by default.
+   * @returns {{ argumentId: string }|null} The argument as it stands after: the
+   *   same one, or the one that replaced it — for the focus to follow it.
    */
-  const handleArgumentRevise = ({
-    premises,
-    conclusion,
-    negated,
-    explanation,
-  }) => {
-    const argument = argumentRelationsOf(state.relations, editingRel);
-    if (!argument) return;
+  const handleArgumentRevise = (
+    { premises, conclusion, negated, explanation },
+    rel = editingRel,
+  ) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    if (!argument) return null;
     const first = argument[0];
     const step = state.round + 1;
     const byId = new Map(state.elements.map((e) => [e.id, e]));
@@ -190,10 +193,11 @@ export function useRelationActions({
     // Nothing changed, so nothing was revised (as for any other dialog).
     if (sameArgument && !typeChanged && !explanationChanged && !reworded.size) {
       setEditingRel(null);
-      return;
+      return { argumentId: first.argumentId };
     }
 
     let relations;
+    let argumentId = first.argumentId;
     if (sameArgument && !typeChanged && !explanationChanged) {
       // Only wording changed, and that lives on the elements.
       relations = (prev) => prev;
@@ -219,6 +223,7 @@ export function useRelationActions({
         );
     } else {
       const replacement = newArgumentId();
+      argumentId = replacement;
       const retired = new Set(argument);
       const origin = first.origin ? withUserEdit(first.origin) : "user";
       relations = (prev) => [
@@ -283,6 +288,7 @@ export function useRelationActions({
     // The links a selection may have pointed at can be gone from view now.
     if (!sameArgument) setSelectedRel(null);
     setEditingRel(null);
+    return { argumentId };
   };
 
   /**

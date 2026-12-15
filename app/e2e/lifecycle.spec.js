@@ -93,8 +93,8 @@ test.describe("A joint argument", () => {
       name: "Argument actions: J7, P6 to J10",
     });
     await expect(actions).toHaveCount(1);
-    // The card: the nearest ancestor that also holds the conclusion's wording.
-    const card = actions.locator("xpath=ancestor::div[.//b[contains(., 'Therefore')]][1]");
+    // The card: the nearest ancestor carrying a card's key.
+    const card = actions.locator("xpath=ancestor::div[@data-card-key][1]");
     await expect(card.getByRole("button", { name: "Withdraw", exact: true })).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Revise", exact: true })).toHaveCount(1);
 
@@ -119,11 +119,13 @@ test.describe("Revising an argument", () => {
       .getByRole("button", { name: "Revise", exact: true })
       .click();
 
-    const dialog = page.getByRole("dialog", { name: "Revise argument" });
-    await expect(dialog.getByRole("textbox", { name: "Premise 2" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Remove premise 2" }).click();
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toHaveCount(0);
+    // Revised on its card, not in a dialog.
+    const editor = page.getByRole("group", { name: "Revise argument" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(editor.getByRole("textbox", { name: "Premise 2" })).toBeVisible();
+    await editor.getByRole("button", { name: "Remove premise 2" }).click();
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toHaveCount(0);
 
     // One premise now, so no argument header; and the replaced joint argument
     // is the record, not something left on the board to reinstate.

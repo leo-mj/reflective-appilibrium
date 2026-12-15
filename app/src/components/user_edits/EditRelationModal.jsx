@@ -24,8 +24,9 @@ const ARGUMENT_OPTIONS = RELATION_OPTIONS.filter((o) => o.group === "Argument");
  * Modal for revising the type and explanation of an RE relation.
  * The `from` and `to` endpoints are read-only (changing them would alter identity).
  *
- * **An argument is not revised here** but in `ReviseArgumentModal`, which
- * takes its premises too; `EditModals` sends it there.
+ * **An argument is not revised here** but on its own card, in
+ * `text_panel/ArgumentEditor.jsx`, which takes its premises too; `EditModals`
+ * opens nothing for one.
  *
  * @param {Object}      props
  * @param {RERelation}  props.relation

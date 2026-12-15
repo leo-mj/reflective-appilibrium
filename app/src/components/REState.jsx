@@ -231,6 +231,13 @@ export default function REState({
     handleSetConfidence(id, value);
     announce(`${id}: confidence set to ${confidenceLabel(value).text}`);
   };
+  /** An argument revised in its card's editor: one step, one notice. */
+  const reviseArgument = (rel, form) => {
+    const name = relationName(rel);
+    const after = handleArgumentRevise(form, rel);
+    announce(`${name} revised`);
+    return after;
+  };
   const reviseExplanation = (rel, text) => {
     handleReviseExplanation(rel, text);
     announce(`${relationName(rel)}: explanation ${text ? "reworded" : "removed"}`);
@@ -520,6 +527,8 @@ export default function REState({
         : (id, text) => reviseText("in the text panel", id, text),
     onSetConfidence: tab === "history" ? null : setConfidence,
     onReviseExplanation: tab === "history" ? null : reviseExplanation,
+    // An argument is revised in its own card. Not on History, as above.
+    onReviseArgument: tab === "history" ? null : reviseArgument,
     onEditRelRequest: setEditingRel,
     onWithdrawRequest: handleWithdrawRequest,
     onReinstate: reinstateElement,
@@ -962,9 +971,7 @@ export default function REState({
         editingRel={editingRel}
         setEditingRel={setEditingRel}
         onRelEditSave={handleRelEditSave}
-        onArgumentSave={handleArgumentRevise}
         relations={state.relations}
-        elements={state.elements}
         argumentsOnly={hideNonEntailsRels}
         round={state.round}
         withdrawingId={withdrawingId}

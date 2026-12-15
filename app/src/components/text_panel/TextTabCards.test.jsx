@@ -7,8 +7,10 @@
 import { vi, describe, it, expect, afterEach } from "vitest";
 import { render, fireEvent, cleanup, act } from "@testing-library/react";
 
+import { useRef } from "react";
 import { Ctx } from "./TextTabContext.js";
 import { setCardDetails } from "./cardDetails.js";
+import { CardFocusCtx, useCardFocus } from "./cardFocus.js";
 import { ArgumentCard, ElementCard, RelationCard } from "./TextTabCards.jsx";
 import { tooltipText } from "../tooltipTestUtils.js";
 import { SCORE_MEASURES } from "../../constants/scoreMeasures.js";
@@ -81,7 +83,10 @@ describe("ElementCard rewording in place", () => {
   const open = (ctx) => {
     const utils = renderIn(<ElementCard e={el()} dim={false} />, ctx);
     fireEvent.click(statement(utils.container));
-    return { ...utils, field: utils.getByRole("textbox", { name: "Reword J1" }) };
+    return {
+      ...utils,
+      field: utils.getByRole("textbox", { name: "Reword J1" }),
+    };
   };
 
   it("opens on a click, holding the wording, and saves on Enter", () => {
@@ -91,7 +96,9 @@ describe("ElementCard rewording in place", () => {
     expect(document.activeElement).toBe(field);
     // The actions stand aside while it is open.
     expect(container.querySelector("[data-editing]")).not.toBeNull();
-    fireEvent.change(field, { target: { value: "  Torture is always wrong. " } });
+    fireEvent.change(field, {
+      target: { value: "  Torture is always wrong. " },
+    });
     fireEvent.keyDown(field, { key: "Enter" });
     expect(onReviseText).toHaveBeenCalledTimes(1);
     expect(onReviseText).toHaveBeenCalledWith("J1", "Torture is always wrong.");
@@ -151,7 +158,9 @@ describe("ElementCard rewording in place", () => {
     const onReviseText = vi.fn();
     const { field } = open({ onReviseText });
     fireEvent.keyDown(field, { key: "Enter" });
-    const again = renderIn(<ElementCard e={el()} dim={false} />, { onReviseText });
+    const again = renderIn(<ElementCard e={el()} dim={false} />, {
+      onReviseText,
+    });
     fireEvent.click(again.container.querySelector(".card-statement"));
     const second = again.getByRole("textbox", { name: "Reword J1" });
     fireEvent.change(second, { target: { value: "   " } });
@@ -370,9 +379,7 @@ describe("ElementCard metadata order", () => {
     );
     // Scoped to the action group: the card's id badge is a button too, and it
     // is not one of the actions this is about. The card is a group itself.
-    const actions = container.querySelector(
-      '[data-card-key] [role="group"]',
-    );
+    const actions = container.querySelector('[data-card-key] [role="group"]');
     const labels = [...actions.querySelectorAll("button")].map((b) =>
       b.getAttribute("aria-label"),
     );
@@ -713,11 +720,10 @@ describe("ArgumentCard actions", () => {
     );
 
   it("gives a joint argument one Revise and one Withdraw, for the whole of it", () => {
-    const onEditRelRequest = vi.fn();
     const onWithdrawRelRequest = vi.fn();
     const rels = joint();
     const { container, getByRole } = renderIn(<ArgumentCard rels={rels} />, {
-      onEditRelRequest,
+      onReviseArgument: () => {},
       onWithdrawRelRequest,
     });
     expect(named(container, "Revise")).toHaveLength(1);
@@ -726,10 +732,17 @@ describe("ArgumentCard actions", () => {
       getByRole("group", { name: "Argument actions: J7, P6 to J10" }),
     ).toBeTruthy();
 
-    fireEvent.click(named(container, "Revise")[0]);
     fireEvent.click(named(container, "Withdraw")[0]);
-    expect(onEditRelRequest).toHaveBeenCalledWith(rels[0]);
     expect(onWithdrawRelRequest).toHaveBeenCalledWith(rels[0]);
+    // Revise opens the whole argument on its card.
+    fireEvent.click(named(container, "Revise")[0]);
+    expect(getByRole("group", { name: "Revise argument" })).toBeTruthy();
+  });
+
+  it("offers no Revise where the argument cannot be revised", () => {
+    const { container } = renderIn(<ArgumentCard rels={joint()} />);
+    expect(named(container, "Revise")).toHaveLength(0);
+    expect(named(container, "Withdraw")).toHaveLength(1);
   });
 
   it("offers one Reinstate for a withdrawn joint argument", () => {
@@ -766,7 +779,7 @@ describe("ArgumentCard actions", () => {
       "Select argument: J7, P6 jointly entail J10",
     ]);
     const row = selects[0].parentElement;
-    expect(row.textContent).toBe("J7∧P6→ jointly entail →J10");
+    expect(row.textContent).toBe("J7∧P6jointly entailJ10");
   });
 
   it("says a joint preclusion in the plural too", () => {
@@ -774,13 +787,75 @@ describe("ArgumentCard actions", () => {
       <ArgumentCard
         rels={joint({ type: "jointly_precludes", status: "active" })}
       />,
+      {
+        state: {
+          ...CTX.state,
+          elements: [el({ id: "J10", text: "The conclusion." })],
+        },
+      },
     );
-    expect(container.textContent).toContain("⇒ jointly preclude ⇒");
+    const pill = container.querySelector("[data-card-select]");
+    expect(pill.textContent).toBe("jointly preclude");
+    expect(container.textContent).toContain("Therefore not: The conclusion.");
+  });
+
+  it("sets each sentence beside its id, the conclusion after Therefore", () => {
+    const { container } = renderIn(<ArgumentCard rels={joint()} />, {
+      state: {
+        ...CTX.state,
+        elements: [
+          el({ id: "J7", text: "Premise one." }),
+          el({ id: "P6", type: "principle", text: "Premise two." }),
+          el({ id: "J10", text: "The conclusion." }),
+        ],
+      },
+    });
+    const sentences =
+      container.querySelector("[data-card-row]").nextElementSibling;
+    const cells = [...sentences.children].map((c) => c.textContent);
+    expect(cells).toEqual([
+      "J7",
+      "Premise one.",
+      "P6",
+      "Premise two.",
+      "J10",
+      "Therefore: The conclusion.",
+    ]);
+  });
+
+  it("names its origin, step and status among the details, as a relation does", () => {
+    const { container } = renderIn(
+      <ArgumentCard rels={joint({ status: "withdrawn" })} />,
+    );
+    expect(captions(container)).toEqual(["Origin", "Added", "Status"]);
+    expect(stat(container, "Status")).toBe("Withdrawn");
+    // Not a chip in the header row as well.
+    expect(container.querySelector("[data-card-row]").textContent).not.toMatch(
+      /withdrawn/i,
+    );
+  });
+
+  it("folds its details with an element card's, except while selected", () => {
+    setCardDetails(false);
+    try {
+      const rels = joint();
+      const shown = (ui, ctx) =>
+        renderIn(ui, ctx).container.querySelector("[data-card-details]").style
+          .display;
+      expect(shown(<ArgumentCard rels={rels} />)).toBe("none");
+      expect(shown(<RelationCard r={rel()} />)).toBe("none");
+      expect(
+        shown(<ArgumentCard rels={rels} />, { selectedRel: rels[0] }),
+      ).toBe("block");
+    } finally {
+      setCardDetails(true);
+    }
   });
 
   it("gives a one-premise argument its actions without a header", () => {
     const { container } = renderIn(
       <ArgumentCard rels={[rel({ type: "entails", argumentId: "a2" })]} />,
+      { onReviseArgument: () => {} },
     );
     expect(named(container, "Revise")).toHaveLength(1);
     expect(container.textContent).not.toContain("premises");
@@ -797,7 +872,9 @@ describe("ElementCard confidence, set on the card", () => {
       <ElementCard e={el()} dim={false} />,
       { onSetConfidence },
     );
-    fireEvent.click(getByRole("button", { name: "Confidence of J1: Moderate. Change" }));
+    fireEvent.click(
+      getByRole("button", { name: "Confidence of J1: Moderate. Change" }),
+    );
     // Arrives on the preset in force.
     expect(document.activeElement).toBe(
       getByRole("button", { name: "Moderate confidence" }),
@@ -854,7 +931,9 @@ describe("explanations, reworded on the card", () => {
       { state: STATE_WITH, onReviseExplanation },
     );
     fireEvent.click(getByText("Because."));
-    const field = getByRole("textbox", { name: "Explanation of J1 supports P1" });
+    const field = getByRole("textbox", {
+      name: "Explanation of J1 supports P1",
+    });
     fireEvent.change(field, { target: { value: "Because of X." } });
     fireEvent.keyDown(field, { key: "Enter" });
     expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "Because of X.");
@@ -866,14 +945,20 @@ describe("explanations, reworded on the card", () => {
     expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "");
   });
 
-  it("offers to add one to an argument that has none", () => {
-    const onReviseExplanation = vi.fn();
+  it("offers to add one to an argument that has none, in its editor", () => {
+    const onReviseArgument = vi.fn();
     const rels = ["P1", "P2"].map((from) =>
-      rel({ from, to: "J1", type: "jointly_entails", argumentId: "A1", explanation: "" }),
+      rel({
+        from,
+        to: "J1",
+        type: "jointly_entails",
+        argumentId: "A1",
+        explanation: "",
+      }),
     );
     const { getByText, getByRole } = renderIn(
       <ArgumentCard rels={rels} dim={false} />,
-      { state: STATE_WITH, onReviseExplanation },
+      { state: STATE_WITH, onReviseArgument },
     );
     // Marked empty, which is what keeps it out of sight until the card is
     // hovered or selected (index.css).
@@ -881,20 +966,165 @@ describe("explanations, reworded on the card", () => {
       getByText("Add an explanation").closest(".card-statement").dataset.empty,
     ).toBe("true");
     fireEvent.click(getByText("Add an explanation"));
-    const field = getByRole("textbox", {
-      name: "Explanation of the argument P1, P2 to J1",
-    });
+    const field = getByRole("textbox", { name: "Explanation" });
+    expect(document.activeElement).toBe(field);
     expect(field.value).toBe("");
     fireEvent.change(field, { target: { value: "Together they do." } });
-    fireEvent.blur(field);
-    expect(onReviseExplanation).toHaveBeenCalledWith(rels[0], "Together they do.");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onReviseArgument).toHaveBeenCalledWith(
+      rels[0],
+      expect.objectContaining({ explanation: "Together they do." }),
+    );
   });
 
   it("offers nothing to add where no handler is given", () => {
-    const rels = [rel({ to: "J1", type: "entails", argumentId: "A1", explanation: "" })];
+    const rels = [
+      rel({ to: "J1", type: "entails", argumentId: "A1", explanation: "" }),
+    ];
     const { queryByText } = renderIn(<ArgumentCard rels={rels} dim={false} />, {
       state: STATE_WITH,
     });
     expect(queryByText("Add an explanation")).toBeNull();
+  });
+});
+
+// An argument is revised on its card, never in a dialog: the pencil, Enter or
+// F2 on the card, or a click into one of its lines opens the card's editor
+// (`ArgumentEditor`) there, and the focus comes back to the card when it
+// closes.
+describe("ArgumentCard, revised in place", () => {
+  const STATE = {
+    elements: [
+      el({ id: "J7", text: "Parents owe their own children more." }),
+      el({
+        id: "P6",
+        type: "principle",
+        text: "Strength of an obligation is not its existence.",
+      }),
+      el({ id: "J10", text: "Distance does not discount obligations." }),
+    ],
+    relations: [],
+    round: 4,
+  };
+  const RELS = ["J7", "P6"].map((from) =>
+    rel({
+      from,
+      to: "J10",
+      type: "jointly_entails",
+      argumentId: "a1",
+      explanation: "Together.",
+    }),
+  );
+
+  /** The card in a list, as the panel holds it, so the focus can come back. */
+  function InList(props) {
+    const listRef = useRef(null);
+    const focus = useCardFocus(listRef, null);
+    return (
+      <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
+        <CardFocusCtx.Provider value={focus.context}>
+          <ArgumentCard rels={RELS} {...props} />
+        </CardFocusCtx.Provider>
+      </div>
+    );
+  }
+  const show = (ctx = {}) => {
+    const onReviseArgument = vi.fn(() => ({ argumentId: "a1" }));
+    const utils = renderIn(<InList />, {
+      state: STATE,
+      onReviseArgument,
+      ...ctx,
+    });
+    const card = utils.container.querySelector('[data-card-key="arg:a1"]');
+    return { ...utils, card, onReviseArgument };
+  };
+  const editor = (utils) =>
+    utils.queryByRole("group", { name: "Revise argument" });
+
+  it("opens on Enter, in the first premise, and on F2", () => {
+    const utils = show();
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    expect(editor(utils)).toBeTruthy();
+    expect(document.activeElement).toBe(
+      utils.getByRole("textbox", { name: "Premise 1" }),
+    );
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "F2" });
+    expect(editor(utils)).toBeTruthy();
+  });
+
+  it("opens at the line clicked", () => {
+    const utils = show();
+    fireEvent.click(utils.getByText("Distance does not discount obligations."));
+    expect(document.activeElement).toBe(
+      utils.getByRole("textbox", { name: "Conclusion" }),
+    );
+  });
+
+  it("opens at the explanation clicked", () => {
+    const utils = show();
+    fireEvent.click(utils.getByText("Together."));
+    expect(document.activeElement).toBe(
+      utils.getByRole("textbox", { name: "Explanation" }),
+    );
+  });
+
+  it("stands the actions aside and the row still while it is open", () => {
+    const utils = show();
+    fireEvent.click(utils.getByRole("button", { name: "Revise" }));
+    expect(utils.card.dataset.editing).toBe("");
+    expect(utils.card.querySelector("[data-card-row]")).toBeNull();
+    expect(utils.card.querySelector("[data-card-select]")).toBeNull();
+    // The sentences give way to the editor's lines.
+    expect(utils.card.querySelector("[data-wording]")).toBeNull();
+  });
+
+  it("saves every change as one revision, and gives the card the focus back", () => {
+    const utils = show();
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    fireEvent.click(utils.getByRole("button", { name: "Remove premise 2" }));
+    fireEvent.change(utils.getByRole("textbox", { name: "Explanation" }), {
+      target: { value: "Alone." },
+    });
+    fireEvent.keyDown(utils.getByRole("textbox", { name: "Explanation" }), {
+      key: "Enter",
+    });
+    expect(utils.onReviseArgument).toHaveBeenCalledTimes(1);
+    expect(utils.onReviseArgument).toHaveBeenCalledWith(
+      RELS[0],
+      expect.objectContaining({
+        premises: [{ id: "J7", text: "Parents owe their own children more." }],
+        explanation: "Alone.",
+      }),
+    );
+    expect(editor(utils)).toBeNull();
+    expect(document.activeElement).toBe(utils.card);
+  });
+
+  it("drops the changes on Escape, and gives the card the focus back", () => {
+    const utils = show();
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    fireEvent.change(utils.getByRole("textbox", { name: "Premise 1" }), {
+      target: { value: "Reworded." },
+    });
+    fireEvent.keyDown(utils.getByRole("textbox", { name: "Premise 1" }), {
+      key: "Escape",
+    });
+    expect(utils.onReviseArgument).not.toHaveBeenCalled();
+    expect(editor(utils)).toBeNull();
+    expect(document.activeElement).toBe(utils.card);
+  });
+
+  it("opens nothing where the argument cannot be revised", () => {
+    const utils = show({ onReviseArgument: null });
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    fireEvent.click(utils.getByText("Together."));
+    expect(editor(utils)).toBeNull();
+    expect(utils.card.querySelector("[data-editable]")).toBeNull();
   });
 });
