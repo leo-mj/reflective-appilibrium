@@ -185,7 +185,9 @@ Enter in a field saves, Escape drops it all. **It is all one step**, one log
 entry and one undo (`handleArgumentRevise` in `useRelationActions`), saved
 together rather than field by field — a premise taken out replaces the
 argument, and saving each field would replace it once per field, each a
-version History shows. A relation that is not an argument keeps its dialog.
+version History shows. A relation that is not an argument is revised on its
+card the same way — its type and explanation, one step
+(`text_panel/RelationEditor.jsx`).
 
 - **The same premises and conclusion** — only type, explanation or wording
   changed — revise the argument in place, as any relation is revised.

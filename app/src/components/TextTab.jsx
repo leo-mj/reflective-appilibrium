@@ -17,6 +17,7 @@ import { groupsOf } from "../utils/groupUtils.js";
 import { useTextTabData } from "../hooks/useTextTabData.js";
 import { useActiveSection } from "../hooks/useActiveSection.js";
 import { Ctx } from "./text_panel/TextTabContext.js";
+import { linkCardKey, useCardEditing } from "./text_panel/cardEditing.js";
 import { CardFocusCtx, cardKey, useCardFocus } from "./text_panel/cardFocus.js";
 import {
   ArgumentCard,
@@ -124,9 +125,8 @@ export function TextTab({
   onEditRequest,
   onReviseText = null,
   onSetConfidence = null,
-  onReviseExplanation = null,
+  onReviseRelation = null,
   onReviseArgument = null,
-  onEditRelRequest,
   onWithdrawRequest,
   onWithdrawRelRequest,
   onReinstate,
@@ -311,6 +311,14 @@ export function TextTab({
 
   const activeSection = useActiveSection(sectionRefs, scrollRef);
 
+  // Which card is open as its editor, held here so the editor outlives the
+  // card a rebuild replaces (cardEditing.js).
+  const cardEditing = useCardEditing(state.relations);
+  // The card "Just added" shows, while it is shown: a second card for its
+  // item, which the editor stays off unless it was opened there.
+  const addedCardKey =
+    !highlightedIds && pinnedRel ? linkCardKey(pinnedRel) : null;
+
   // The cards as one list for the keyboard: one Tab stop, the arrows between
   // cards, and the focus kept on a card that selecting moves (cardFocus.js).
   // Until the reader has been on a card, the stop is the selection's.
@@ -320,10 +328,7 @@ export function TextTab({
     selected
       ? cardKey.element(selected)
       : selectedRel
-        ? selectedRel.argumentId &&
-          ARGUMENT_RELATION_TYPES.has(selectedRel.type)
-          ? cardKey.argument([selectedRel])
-          : cardKey.relation(selectedRel)
+        ? linkCardKey(selectedRel)
         : null,
     // An arrow that reaches a folded section opens it.
     (key) => setCollapsed((prev) => ({ ...prev, [key]: false })),
@@ -401,10 +406,13 @@ export function TextTab({
         // Absent, a card's statement is text only (History's past steps).
         onReviseText,
         onSetConfidence,
-        onReviseExplanation,
-        // Absent, an argument card is read only.
+        // Absent, a relation's or argument's card is read only.
+        onReviseRelation,
         onReviseArgument,
-        onEditRelRequest,
+        // Offer only argument steps where the view hides the rest.
+        argumentsOnly: hideNonEntailsRels,
+        ...cardEditing,
+        addedCardKey,
         onWithdrawRequest,
         onWithdrawRelRequest,
         onReinstate,
@@ -504,17 +512,20 @@ export function TextTab({
 
                 {!highlightedIds && (pinnedEl || pinnedRel) && (
                   <>
-                    <SectionHeader title="Just added" />
-                    {pinnedEl && <ElementCard e={pinnedEl} />}
-                    {pinnedRel &&
-                      (pinnedArgRels ? (
-                        <ArgumentCard rels={pinnedArgRels} />
-                      ) : (
-                        <RelationCard
-                          key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
-                          r={pinnedRel}
-                        />
-                      ))}
+                    <div data-card-section="added">
+                      <SectionHeader title="Just added" />
+                      {pinnedEl && <ElementCard e={pinnedEl} />}
+                      {pinnedRel &&
+                        (pinnedArgRels ? (
+                          <ArgumentCard rels={pinnedArgRels} added />
+                        ) : (
+                          <RelationCard
+                            key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
+                            r={pinnedRel}
+                            added
+                          />
+                        ))}
+                    </div>
                     <div
                       style={{
                         borderTop: `1px solid ${C.border}`,

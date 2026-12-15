@@ -181,13 +181,19 @@ describe("the text panel's cards as one list", () => {
 });
 
 /** Sections as the panel's are: each keyed, folded ones holding no cards. */
-function Sections({ folded: initially = {} }) {
+function Sections({ folded: initially = {}, empty = false }) {
   const listRef = useRef(null);
   const [folded, setFolded] = useState(initially);
   const focus = useCardFocus(listRef, null, (key) =>
     setFolded((f) => ({ ...f, [key]: false })),
   );
-  const sections = { j: ["J1", "J2"], p: ["P1", "P2"], t: ["T1", "T2"] };
+  const sections = {
+    j: ["J1", "J2"],
+    // A section with nothing in it, as a type with no elements is.
+    ...(empty && { e: [] }),
+    p: ["P1", "P2"],
+    t: ["T1", "T2"],
+  };
   return (
     <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
       <CardFocusCtx.Provider value={focus.context}>
@@ -246,6 +252,85 @@ describe("an arrow that reaches a folded section", () => {
     down();
     expect(document.activeElement).toBe(cardOf(container, "J2"));
     expect(cardOf(container, "P1")).toBeNull();
+  });
+});
+
+// The arrows alone took dozens of presses to get from the judgments to the
+// arguments; Page Down and Page Up go a section at a time.
+describe("Page Down and Page Up", () => {
+  const page = (key) => fireEvent.keyDown(document.activeElement, { key });
+
+  it("go to the next section's first card, and back to each one's start", () => {
+    const { container } = render(<Sections />);
+    focusOn(cardOf(container, "J2"));
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "P1"));
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "T1"));
+    // Past the last section, the last card; then nowhere further.
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "T2"));
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "T2"));
+    // Up: the start of this section first, then the one before.
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "T1"));
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "P1"));
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "J1"));
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "J1"));
+  });
+
+  it("open a folded section they reach, and go to its first card", () => {
+    const { container } = render(<Sections folded={{ p: true, t: true }} />);
+    focusOn(cardOf(container, "J1"));
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "P1"));
+    expect(cardOf(container, "T1")).toBeNull();
+  });
+
+  it("open a folded section going up too, at its first card", () => {
+    const { container } = render(<Sections folded={{ p: true }} />);
+    focusOn(cardOf(container, "T1"));
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "P1"));
+  });
+
+  it("pass over a section with nothing in it", () => {
+    const { container } = render(<Sections empty />);
+    focusOn(cardOf(container, "J1"));
+    page("PageDown");
+    expect(document.activeElement).toBe(cardOf(container, "P1"));
+    page("PageUp");
+    page("PageUp");
+    expect(document.activeElement).toBe(cardOf(container, "J1"));
+  });
+
+  it("bring the section's heading to the top, not just its card into view", () => {
+    const scrolled = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      scrolled.push([this.dataset.cardSection, options]);
+    };
+    try {
+      const { container } = render(<Sections />);
+      focusOn(cardOf(container, "J1"));
+      page("PageDown");
+      expect(scrolled).toEqual([["p", { block: "start" }]]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("stay off a key pressed in a control inside a card", () => {
+    const { container, getByRole } = render(<Sections />);
+    const button = getByRole("button", { name: "Revise J1" });
+    focusOn(button);
+    page("PageDown");
+    expect(document.activeElement).toBe(button);
+    expect(cardOf(container, "J1")).toBeTruthy();
   });
 });
 

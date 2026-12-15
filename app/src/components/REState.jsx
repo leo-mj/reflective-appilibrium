@@ -147,9 +147,6 @@ export default function REState({
     editingEl,
     setEditingEl,
     handleEditSave,
-    editingRel,
-    setEditingRel,
-    handleRelEditSave,
     handleEditRequest,
     handleWithdrawRequest,
     handleWithdrawConfirm,
@@ -162,7 +159,7 @@ export default function REState({
     handleAddElement,
     handleReviseElementText,
     handleSetConfidence,
-    handleReviseExplanation,
+    handleRelationRevise,
     handleAddRelation,
     handleAddNewArgument,
     handleArgumentRevise,
@@ -238,9 +235,11 @@ export default function REState({
     announce(`${name} revised`);
     return after;
   };
-  const reviseExplanation = (rel, text) => {
-    handleReviseExplanation(rel, text);
-    announce(`${relationName(rel)}: explanation ${text ? "reworded" : "removed"}`);
+  /** A relation revised in its card's editor: one step, one notice. */
+  const reviseRelation = (rel, form) => {
+    const after = handleRelationRevise(rel, form);
+    announce(`${relationName(rel)} revised`);
+    return after;
   };
   const withdrawElement = (id, reason) => {
     handleWithdrawConfirm(id, reason);
@@ -314,7 +313,9 @@ export default function REState({
         return;
       }
 
-      if (!(e.ctrlKey || e.metaKey)) return;
+      // Nor where something has answered the keys already: a card's editor
+      // undoes its own changes, none of them a step yet.
+      if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
 
       // Ctrl/Cmd+Shift+Z, and Ctrl+Y for the Windows habit.
       const isRedo =
@@ -526,10 +527,10 @@ export default function REState({
         ? null
         : (id, text) => reviseText("in the text panel", id, text),
     onSetConfidence: tab === "history" ? null : setConfidence,
-    onReviseExplanation: tab === "history" ? null : reviseExplanation,
-    // An argument is revised in its own card. Not on History, as above.
+    // Relations and arguments are revised on their own cards. Not on
+    // History, as above.
+    onReviseRelation: tab === "history" ? null : reviseRelation,
     onReviseArgument: tab === "history" ? null : reviseArgument,
-    onEditRelRequest: setEditingRel,
     onWithdrawRequest: handleWithdrawRequest,
     onReinstate: reinstateElement,
     onWithdrawRelRequest: withdrawRelation,
@@ -968,11 +969,6 @@ export default function REState({
         editingEl={editingEl}
         setEditingEl={setEditingEl}
         onEditSave={handleEditSave}
-        editingRel={editingRel}
-        setEditingRel={setEditingRel}
-        onRelEditSave={handleRelEditSave}
-        relations={state.relations}
-        argumentsOnly={hideNonEntailsRels}
         round={state.round}
         withdrawingId={withdrawingId}
         onWithdrawConfirm={withdrawElement}

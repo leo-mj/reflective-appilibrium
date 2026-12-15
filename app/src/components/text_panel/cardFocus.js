@@ -61,6 +61,62 @@ function foldedOnTheWay(list, card, next, move) {
   return (move === 1 ? between[0] : between.at(-1)) ?? null;
 }
 
+/**
+ * Where Page Down or Page Up goes from `card`: a section's first card, or a
+ * folded section to open and go into. Page Down goes to the next section;
+ * Page Up to the start of this one, and from there to the previous one's
+ * start. A section is anything marked `data-card-section` that holds cards or
+ * is folded over some; past the last or before the first, the list's own last
+ * or first card.
+ *
+ * @param {HTMLElement} list
+ * @param {HTMLElement} card
+ * @param {1|-1} move
+ * @returns {{ card: HTMLElement }|{ open: HTMLElement }|null}
+ */
+export function sectionJump(list, card, move) {
+  const after = (a, b) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const into = (section) =>
+    section.hasAttribute("data-folded")
+      ? { open: section }
+      : { card: cardsIn(section)[0] };
+  const sections = [...list.querySelectorAll("[data-card-section]")].filter(
+    (section) =>
+      section.hasAttribute("data-folded") || cardsIn(section).length > 0,
+  );
+  const cards = cardsIn(list);
+  if (move === 1) {
+    const next = sections.find(
+      (section) => after(card, section) && !section.contains(card),
+    );
+    if (next) return into(next);
+    return cards.at(-1) === card ? null : { card: cards.at(-1) };
+  }
+  const own = card.closest("[data-card-section]");
+  if (own && list.contains(own) && cardsIn(own)[0] !== card)
+    return { card: cardsIn(own)[0] };
+  const previous = sections.findLast(
+    (section) => after(section, card) && !section.contains(card),
+  );
+  if (previous) return into(previous);
+  return cards[0] === card ? null : { card: cards[0] };
+}
+
+/**
+ * Focuses a card a page key went to, and where it starts a section, brings
+ * the section's heading to the top of the panel: focusing alone scrolls only
+ * as far as the card, which going down leaves at the panel's bottom edge,
+ * under the cards of the section just left.
+ */
+function goTo(card) {
+  const section = card.closest("[data-card-section]");
+  if (section && cardsIn(section)[0] === card) {
+    card.focus({ preventScroll: true });
+    section.scrollIntoView?.({ block: "start" });
+  } else card.focus();
+}
+
 /** What can take the Tab key inside a card. */
 const FOCUSABLE =
   "a[href], button, input, select, textarea, [tabindex]:not([data-card-key])";
@@ -130,6 +186,8 @@ export const useCardFocusList = () => useContext(CardFocusCtx);
  *   An arrow that would pass a folded section (`data-card-section` with
  *   `data-folded`) opens it instead and goes to its nearest card — the first
  *   going down, the last going up — rather than skipping what it holds.
+ *   Page Down and Page Up go from section to section (`sectionJump`), and
+ *   open a folded one the same way.
  * @returns {{
  *   onKeyDown: function, onFocus: function,
  *   context: { keep: function(string): void },
@@ -148,12 +206,16 @@ export function useCardFocus(listRef, preferred, onUnfold) {
     // On the render the opening brought, and only that one: a section with
     // nothing in it by then is not one to pull the focus into later.
     if (opening.current && list) {
-      const { key: section, edge } = opening.current;
+      const { key: section, edge, top } = opening.current;
       opening.current = null;
       const cards = cardsIn(
         list.querySelector(`[data-card-section="${section}"]`),
       );
-      if (cards.length) (edge === "first" ? cards[0] : cards.at(-1)).focus();
+      if (cards.length) {
+        const card = edge === "first" ? cards[0] : cards.at(-1);
+        if (top) goTo(card);
+        else card.focus();
+      }
     }
     const key = pending.current;
     if (!key || !list) return;
@@ -180,6 +242,22 @@ export function useCardFocus(listRef, preferred, onUnfold) {
       if (!ev.target.matches?.(CARD_SELECTOR)) return;
       // ← and → as ↑ and ↓: the list has one dimension, and a reader reaching
       // for either pair should not have to know which one it answers.
+      // Page Down and Page Up by section: the arrows alone took dozens of
+      // presses to get from the judgments to the arguments.
+      const page = { PageDown: 1, PageUp: -1 }[ev.key];
+      if (page) {
+        ev.preventDefault();
+        const to = sectionJump(listRef.current, ev.target, page);
+        if (to?.open) {
+          opening.current = {
+            key: to.open.dataset.cardSection,
+            edge: "first",
+            top: true,
+          };
+          onUnfold?.(to.open.dataset.cardSection);
+        } else if (to?.card) goTo(to.card);
+        return;
+      }
       const move = {
         ArrowDown: 1,
         ArrowRight: 1,

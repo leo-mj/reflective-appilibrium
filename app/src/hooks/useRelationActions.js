@@ -6,7 +6,6 @@
 
 /** @import { RERelation } from '../types.js' */
 
-import { useState } from "react";
 import {
   makeDiff,
   editChanges,
@@ -34,32 +33,17 @@ export function useRelationActions({
   setRecentlyAddedRel,
   setRecentlyAdded,
 }) {
-  const [editingRel, setEditingRel] = useState(null);
-
   /**
-   * Saves the revise dialog. An argument step revises the whole argument, as
-   * withdrawing one does: every premise takes the new type and explanation, so
-   * the argument cannot end up with premises disagreeing about what they
-   * establish, nor with an explanation on a row the card does not show.
-   */
-  const handleRelEditSave = (formData) => {
-    reviseRelation(editingRel, formData);
-    setEditingRel(null);
-  };
-
-  /**
-   * Rewords a relation's explanation from its card, as the dialog would: one
-   * step, and for an argument every premise along with it.
+   * Saves a relation's revision from its card's editor (`RelationEditor`):
+   * its type and explanation, one step. A relation turned into entails or
+   * precludes becomes a one-premise argument, under an id of its own.
    *
    * @param {RERelation} rel
-   * @param {string} explanation
+   * @param {{ type: string, explanation: string }} formData
+   * @returns {{ argumentId: string|undefined }} The relation's argument after,
+   *   if it is one — for the focus to follow it to its argument's card.
    */
-  const handleReviseExplanation = (rel, explanation) =>
-    reviseRelation(
-      rel,
-      { type: rel.type, explanation },
-      (what) => `${what}: explanation reworded by the user in the text panel.`,
-    );
+  const handleRelationRevise = (rel, formData) => reviseRelation(rel, formData);
 
   /**
    * @param {RERelation} rel
@@ -70,12 +54,12 @@ export function useRelationActions({
   const reviseRelation = (
     rel,
     formData,
-    finding = (what) => `${what} was edited by the user.`,
+    finding = (what) => `${what} was revised by the user.`,
   ) => {
     const diffs = makeDiff(RELATION_EDIT_FIELDS, rel, formData);
     // Nothing changed, so nothing was revised — neither the relation nor, for
     // an argument step, every premise along with it.
-    if (!diffs.length) return;
+    if (!diffs.length) return { argumentId: rel.argumentId };
     const newRound = state.round + 1;
     const argument = argumentRelationsOf(state.relations, rel);
     const revising = new Set(argument ?? [rel]);
@@ -118,6 +102,7 @@ export function useRelationActions({
         ),
       ],
     }));
+    return { argumentId };
   };
 
   /**
@@ -129,7 +114,7 @@ export function useRelationActions({
    * A line written as a new statement becomes an element. A line whose wording
    * was changed revises that element, everywhere it appears (`rewordElement`).
    * If the premises and the conclusion are the same elements as before, the
-   * argument is revised in place, as `handleRelEditSave` does. If either
+   * argument is revised in place, as `handleRelationRevise` does. If either
    * changed, the argument is **replaced**: its links are withdrawn at this step
    * and marked `supersededBy` a new argument carrying the new statements. That
    * is what lets History show the argument as it was before the step and as it
@@ -139,14 +124,13 @@ export function useRelationActions({
    * @param {{ premises: Array<{ id?: string, type?: string, text: string }>,
    *   conclusion?: { id?: string, type?: string, text: string },
    *   negated: boolean, explanation: string }} form
-   * @param {RERelation} [rel] - Any link of the argument; the one being edited
-   *   by default.
+   * @param {RERelation} rel - Any link of the argument.
    * @returns {{ argumentId: string }|null} The argument as it stands after: the
    *   same one, or the one that replaced it — for the focus to follow it.
    */
   const handleArgumentRevise = (
     { premises, conclusion, negated, explanation },
-    rel = editingRel,
+    rel,
   ) => {
     const argument = argumentRelationsOf(state.relations, rel);
     if (!argument) return null;
@@ -191,10 +175,8 @@ export function useRelationActions({
     const explanationChanged = explanation !== (first.explanation ?? "");
 
     // Nothing changed, so nothing was revised (as for any other dialog).
-    if (sameArgument && !typeChanged && !explanationChanged && !reworded.size) {
-      setEditingRel(null);
+    if (sameArgument && !typeChanged && !explanationChanged && !reworded.size)
       return { argumentId: first.argumentId };
-    }
 
     let relations;
     let argumentId = first.argumentId;
@@ -287,7 +269,6 @@ export function useRelationActions({
     }));
     // The links a selection may have pointed at can be gone from view now.
     if (!sameArgument) setSelectedRel(null);
-    setEditingRel(null);
     return { argumentId };
   };
 
@@ -518,10 +499,7 @@ export function useRelationActions({
   };
 
   return {
-    editingRel,
-    setEditingRel,
-    handleRelEditSave,
-    handleReviseExplanation,
+    handleRelationRevise,
     handleWithdrawRelRequest,
     handleReinstateRelation,
     handleDeleteRelationsByArgId,

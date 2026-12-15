@@ -69,39 +69,51 @@ export function HighlightedSection({
   restEls,
   restRels,
 }) {
+  // Each part a section for the keyboard, as the type sections are, so Page
+  // Down and Page Up go from part to part (cardFocus.js).
   return (
     <>
       {selectedRel ? (
         selectedRel.argumentId ? (
-          <>
+          <div data-card-section="selection">
             <SectionHeader title="Argument" />
             <ArgumentCard rels={hlRels.length > 0 ? hlRels : [selectedRel]} />
-          </>
+          </div>
         ) : (
           <>
-            <SectionHeader title={`${selectedRel.from} → ${selectedRel.to}`} />
-            <RelationCard r={selectedRel} />
-            {neighbourEls.length > 0 && <SectionHeader title="Elements" />}
-            <ElementCards els={neighbourEls} />
+            <div data-card-section="selection">
+              <SectionHeader
+                title={`${selectedRel.from} → ${selectedRel.to}`}
+              />
+              <RelationCard r={selectedRel} />
+            </div>
+            <div data-card-section="neighbours">
+              {neighbourEls.length > 0 && <SectionHeader title="Elements" />}
+              <ElementCards els={neighbourEls} />
+            </div>
           </>
         )
       ) : (
         <>
-          {/* A group's name, not its id: "G1" is an internal handle, and the
-              members below are the only thing that makes the heading mean
-              anything. For an element the id *is* what it is called. */}
-          <SectionHeader
-            title={
-              selectedGroup
-                ? `${selectedGroup.label} (${selectedGroup.members.length})`
-                : selected
-            }
-          />
-          <ElementCards els={selectedEls} />
-          {neighbourEls.length > 0 && <SectionHeader title="Neighbours" />}
-          <ElementCards els={neighbourEls} />
+          <div data-card-section="selection">
+            {/* A group's name, not its id: "G1" is an internal handle, and the
+                members below are the only thing that makes the heading mean
+                anything. For an element the id *is* what it is called. */}
+            <SectionHeader
+              title={
+                selectedGroup
+                  ? `${selectedGroup.label} (${selectedGroup.members.length})`
+                  : selected
+              }
+            />
+            <ElementCards els={selectedEls} />
+          </div>
+          <div data-card-section="neighbours">
+            {neighbourEls.length > 0 && <SectionHeader title="Neighbours" />}
+            <ElementCards els={neighbourEls} />
+          </div>
           {hlRels.length > 0 && (
-            <>
+            <div data-card-section="relations-of-selection">
               <div
                 style={{
                   fontSize: 10,
@@ -124,24 +136,26 @@ export function HighlightedSection({
                   />
                 ),
               )}
-            </>
+            </div>
           )}
         </>
       )}
       <div style={{ borderTop: `1px solid ${C.border}`, margin: "4px 0 0" }} />
-      <SectionHeader title="All elements" />
-      <ElementCards els={restEls} dim />
-      {groupRelationsByArgument(restRels).map((group) =>
-        group.argId ? (
-          <ArgumentCard key={group.argId} rels={group.rels} dim />
-        ) : (
-          <RelationCard
-            key={`${group.rels[0].from}-${group.rels[0].to}-${group.rels[0].type}-${group.rels[0].addedRound ?? 1}`}
-            r={group.rels[0]}
-            dim
-          />
-        ),
-      )}
+      <div data-card-section="rest">
+        <SectionHeader title="All elements" />
+        <ElementCards els={restEls} dim />
+        {groupRelationsByArgument(restRels).map((group) =>
+          group.argId ? (
+            <ArgumentCard key={group.argId} rels={group.rels} dim />
+          ) : (
+            <RelationCard
+              key={`${group.rels[0].from}-${group.rels[0].to}-${group.rels[0].type}-${group.rels[0].addedRound ?? 1}`}
+              r={group.rels[0]}
+              dim
+            />
+          ),
+        )}
+      </div>
     </>
   );
 }

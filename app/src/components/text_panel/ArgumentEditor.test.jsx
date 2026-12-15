@@ -298,3 +298,153 @@ describe("ArgumentEditor keys", () => {
     expect(document.activeElement).toBe(premise(3));
   });
 });
+
+// Nothing in the editor is a step until it is saved, so Ctrl/⌘+Z there is
+// the editor's own: the process's undo would take a step away under it.
+describe("ArgumentEditor undo", () => {
+  const undo = (target, extra = {}) =>
+    fireEvent.keyDown(target, { key: "z", ctrlKey: true, ...extra });
+
+  it("puts back a premise taken out, and goes to it", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Remove premise 2" }));
+    expect(screen.queryByRole("textbox", { name: "Premise 2" })).toBeNull();
+    undo(document.activeElement);
+    expect(premise(2).value).toBe(
+      "Strength of an obligation is not its existence.",
+    );
+    expect(document.activeElement).toBe(premise(2));
+    // And redoes it, by either key.
+    undo(document.activeElement, { shiftKey: true });
+    expect(screen.queryByRole("textbox", { name: "Premise 2" })).toBeNull();
+    undo(document.activeElement);
+    fireEvent.keyDown(document.activeElement, { key: "y", ctrlKey: true });
+    expect(screen.queryByRole("textbox", { name: "Premise 2" })).toBeNull();
+  });
+
+  it("takes back a field's typing at once, not a letter at a time", () => {
+    open();
+    fireEvent.change(premise(1), { target: { value: "P" } });
+    fireEvent.change(premise(1), { target: { value: "Pa" } });
+    fireEvent.change(conclusion(), { target: { value: "C" } });
+    undo(conclusion());
+    expect(conclusion().value).toBe("Distance does not discount obligations.");
+    expect(premise(1).value).toBe("Pa");
+    undo(conclusion());
+    expect(premise(1).value).toBe("Parents owe their own children more.");
+    expect(document.activeElement).toBe(premise(1));
+    expect(save().disabled).toBe(true);
+  });
+
+  it("starts a new change on returning to a field", () => {
+    open();
+    fireEvent.change(premise(1), { target: { value: "One" } });
+    fireEvent.change(conclusion(), { target: { value: "Two" } });
+    fireEvent.change(premise(1), { target: { value: "Three" } });
+    undo(premise(1));
+    expect(premise(1).value).toBe("One");
+  });
+
+  it("undoes a swap and the inference turned, each as one change", () => {
+    open();
+    pick(2, "J4");
+    fireEvent.change(screen.getByLabelText("Relation to conclusion"), {
+      target: { value: "precludes" },
+    });
+    undo(premise(1));
+    expect(screen.getByLabelText("Relation to conclusion").value).toBe(
+      "entails",
+    );
+    expect(premise(2).value).toBe("A floor is owed to everyone.");
+    undo(premise(1));
+    expect(premise(2).value).toBe(
+      "Strength of an obligation is not its existence.",
+    );
+  });
+
+  it("keeps Ctrl+Z from the process's undo, with or without a change to undo", () => {
+    const onOuterKey = vi.fn();
+    render(
+      <div onKeyDown={onOuterKey}>
+        <ArgumentEditor
+          argument={ARGUMENT}
+          elements={ELEMENTS}
+          focus={{ line: "premise-0" }}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />
+      </div>,
+    );
+    undo(premise(1));
+    undo(premise(1), { metaKey: true, ctrlKey: false });
+    expect(onOuterKey).not.toHaveBeenCalled();
+  });
+});
+
+// The panel rebuilds under an open editor, and the card it is on may be a
+// new one after: the editor drawn there starts from where the last left off.
+describe("ArgumentEditor drafts", () => {
+  function first() {
+    const onDraft = vi.fn();
+    const utils = render(
+      <ArgumentEditor
+        argument={ARGUMENT}
+        elements={ELEMENTS}
+        focus={{ line: "premise-0" }}
+        onSave={() => {}}
+        onCancel={() => {}}
+        onDraft={onDraft}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove premise 2" }));
+    fireEvent.change(conclusion(), { target: { value: "Reworded." } });
+    const draft = onDraft.mock.calls.at(-1)[0];
+    utils.unmount();
+    return draft;
+  }
+  const again = (draft, onSave = vi.fn()) => {
+    render(
+      <ArgumentEditor
+        argument={ARGUMENT}
+        elements={ELEMENTS}
+        focus={{ line: "premise-0" }}
+        onSave={onSave}
+        onCancel={() => {}}
+        draft={draft}
+      />,
+    );
+    return onSave;
+  };
+
+  it("picks up the changes, and the focus where it was", () => {
+    const draft = first();
+    const onSave = again(draft);
+    expect(screen.queryByRole("textbox", { name: "Premise 2" })).toBeNull();
+    expect(conclusion().value).toBe("Reworded.");
+    expect(document.activeElement).toBe(conclusion());
+    fireEvent.click(save());
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      premises: [{ id: "J7" }],
+      conclusion: { text: "Reworded." },
+    });
+  });
+
+  it("picks up what there is to undo", () => {
+    again(first());
+    fireEvent.keyDown(conclusion(), { key: "z", ctrlKey: true });
+    fireEvent.keyDown(conclusion(), { key: "z", ctrlKey: true });
+    expect(premise(2).value).toBe(
+      "Strength of an obligation is not its existence.",
+    );
+  });
+
+  it("leaves the focus where the reader has put it since", () => {
+    const draft = first();
+    const search = document.createElement("input");
+    document.body.append(search);
+    search.focus();
+    again(draft);
+    expect(document.activeElement).toBe(search);
+    search.remove();
+  });
+});

@@ -24,6 +24,7 @@ import {
   cardGrid,
 } from "../../constants/textTabStyles.js";
 import {
+  ARGUMENT_RELATION_TYPES,
   sortElementIds,
   statusTag,
   lastRewordingRound,
@@ -47,6 +48,8 @@ import {
 } from "./cardFocus.js";
 import { clickCaret } from "./caretOffset.js";
 import { ArgumentEditor } from "./ArgumentEditor.jsx";
+import { RelationEditor } from "./RelationEditor.jsx";
+import { drawsEditor } from "./cardEditing.js";
 import { Citation, CITATION_CAVEAT } from "../Citation.jsx";
 import { Tooltip } from "../Tooltip.jsx";
 import {
@@ -918,7 +921,7 @@ function LinkDetails({ rel, selected }) {
  * sentences and explanation into the argument's editor (`ArgumentEditor`) —
  * the click opening it at the line it landed on — and saving it is one step.
  */
-export function ArgumentCard({ rels, dim }) {
+export function ArgumentCard({ rels, dim, added = false }) {
   const {
     state,
     selectedRel,
@@ -927,9 +930,8 @@ export function ArgumentCard({ rels, dim }) {
     onWithdrawRelRequest,
     onReinstateRel,
     search,
+    ...ctx
   } = useContext(Ctx);
-  // The line the editor opens at, while it is open: `{ line, caret }`.
-  const [revising, setRevising] = useState(null);
   const list = useCardFocusList();
   const key = cardKey.argument(rels);
   const isSel = rels.some((r) => r === selectedRel);
@@ -950,9 +952,17 @@ export function ArgumentCard({ rels, dim }) {
       ? "precludes"
       : "entails";
   const select = () => onSelectRel((prev) => (rels.includes(prev) ? null : r0));
+  // Which card is open as its editor is the panel's to hold, not the
+  // card's (cardEditing.js): the editor outlives a card the panel replaces.
+  // `revising` is the line it opened at, while it is open here.
+  const revising =
+    onReviseArgument && drawsEditor(ctx, key, added)
+      ? ctx.openCard.focus
+      : null;
   // Absent on History's past steps, where the card is only read.
   const openAt = onReviseArgument
-    ? (line, caret = null) => setRevising({ line, caret })
+    ? (line, caret = null) =>
+        ctx.setOpenCard({ key, added, focus: { line, caret } })
     : null;
   // The focus goes back to the card when the editor closes, by the card
   // itself — a cancel changes nothing else, so the list does not rebuild — or,
@@ -961,7 +971,7 @@ export function ArgumentCard({ rels, dim }) {
   const cardRef = useRef(null);
   const refocus = useRef(false);
   const close = (argumentId = r0.argumentId) => {
-    setRevising(null);
+    ctx.setOpenCard(null);
     if (argumentId === r0.argumentId) refocus.current = true;
     else list?.keep(cardKey.argument([{ argumentId }]));
   };
@@ -993,7 +1003,12 @@ export function ArgumentCard({ rels, dim }) {
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
-      style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
+      // Dimmed with the rest of the list, but not while it is being revised.
+      style={{
+        ...CARD_STYLE,
+        opacity: dim && !revising ? 0.4 : 1,
+        position: "relative",
+      }}
     >
       <LinkBody
         onSelect={revising ? null : select}
@@ -1069,6 +1084,8 @@ export function ArgumentCard({ rels, dim }) {
               argument={rels}
               elements={state.elements}
               focus={revising}
+              draft={ctx.takeDraft()}
+              onDraft={ctx.keepDraft}
               onSave={(form) =>
                 close(onReviseArgument(r0, form)?.argumentId ?? r0.argumentId)
               }
@@ -1102,30 +1119,71 @@ export function ArgumentCard({ rels, dim }) {
 
 // ─── Relation card ────────────────────────────────────────────────────────────
 
-export function RelationCard({ r, dim }) {
+/**
+ * A relation's card. It is also where the relation is revised: the pencil,
+ * Enter or F2, or a click into the explanation, turns the card into its
+ * editor (`RelationEditor`) — its type between the statements, its
+ * explanation under them — and saving it is one step.
+ */
+export function RelationCard({ r, dim, added = false }) {
   const {
+    state,
     selectedRel,
     onSelectRel,
-    onEditRelRequest,
-    onReviseExplanation,
+    onReviseRelation,
     onWithdrawRelRequest,
     onReinstateRel,
+    badgeColor,
+    argumentsOnly,
     search,
+    ...ctx
   } = useContext(Ctx);
-  // While the explanation is open, the actions stand aside.
-  const [editing, setEditing] = useState(false);
-  const cardRef = useRef(null);
-  const editRef = useRef(null);
   const list = useCardFocusList();
   const key = cardKey.relation(r);
   const isSel = r === selectedRel;
   const select = () => onSelectRel((prev) => (prev === r ? null : r));
+  // Held by the panel, as an argument's is (cardEditing.js).
+  const revising =
+    onReviseRelation && drawsEditor(ctx, key, added)
+      ? ctx.openCard.focus
+      : null;
+  // Absent on History's past steps, where the card is only read.
+  const openAt = onReviseRelation
+    ? (line, caret = null) =>
+        ctx.setOpenCard({ key, added, focus: { line, caret } })
+    : null;
+  // The focus comes back to the card as it does to an argument's — to the
+  // card the relation is on after, where a new type put it on another: an
+  // argument's, or its own under the new type's key.
+  const cardRef = useRef(null);
+  const refocus = useRef(false);
+  const close = (after = key) => {
+    ctx.setOpenCard(null);
+    if (after === key) refocus.current = true;
+    else list?.keep(after);
+  };
+  useLayoutEffect(() => {
+    if (revising || !refocus.current) return;
+    refocus.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body)
+      cardRef.current?.focus({ preventScroll: true });
+  }, [revising]);
+  const save = (form) => {
+    const after = onReviseRelation(r, form);
+    close(
+      ARGUMENT_RELATION_TYPES.has(form.type) && after?.argumentId
+        ? cardKey.argument([after])
+        : cardKey.relation({ ...r, type: form.type }),
+    );
+  };
+
   return (
     <div
       // Its actions show under the pointer (index.css, `.text-card`).
       className="text-card"
       data-selected={isSel || undefined}
-      data-editing={editing || undefined}
+      data-editing={revising ? "" : undefined}
       ref={cardRef}
       data-card-key={key}
       role="group"
@@ -1134,21 +1192,29 @@ export function RelationCard({ r, dim }) {
         cardKeyDown(ev, {
           cardKey: key,
           list,
-          onSelect: select,
-          onEdit: () => editRef.current?.open(),
+          onSelect: revising ? () => {} : select,
+          // The explanation, as Enter opened before the card had an editor:
+          // the type is a Shift+Tab away.
+          onEdit: openAt && !revising ? () => openAt("explanation") : undefined,
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
-      style={{ ...CARD_STYLE, opacity: dim ? 0.4 : 1, position: "relative" }}
+      // Dimmed with the rest of the list, but not while it is being revised.
+      style={{
+        ...CARD_STYLE,
+        opacity: dim && !revising ? 0.4 : 1,
+        position: "relative",
+      }}
     >
       <LinkBody
-        onSelect={select}
+        onSelect={revising ? null : select}
         from={<Badge id={r.from} inert />}
         pill={
           <LinkPill
             pressed={isSel}
             label={`Select relation: ${r.from} ${r.type} ${r.to}`}
             color={C[r.type]}
+            disabled={!!revising}
           >
             {r.type}
           </LinkPill>
@@ -1156,21 +1222,29 @@ export function RelationCard({ r, dim }) {
         to={<Badge id={r.to} inert />}
         sentences={[{ id: r.from }, { id: r.to }]}
         explanation={
-          <EditableText
+          <OpeningText
             text={r.explanation}
-            label={`Explanation of ${r.from} ${r.type} ${r.to}`}
-            onSave={
-              onReviseExplanation && ((text) => onReviseExplanation(r, text))
-            }
-            allowEmpty
             placeholder="Add an explanation"
-            onEditingChange={setEditing}
-            ref={editRef}
-            onKeyClose={() => cardRef.current?.focus({ preventScroll: true })}
+            onOpen={openAt && ((caret) => openAt("explanation", caret))}
             style={EXPLANATION_STYLE}
           >
             <Highlight text={r.explanation} query={search} />
-          </EditableText>
+          </OpeningText>
+        }
+        editor={
+          revising && (
+            <RelationEditor
+              relation={r}
+              elements={state.elements}
+              idColor={badgeColor}
+              argumentsOnly={argumentsOnly}
+              focus={revising}
+              onSave={save}
+              onCancel={() => close()}
+              draft={ctx.takeDraft()}
+              onDraft={ctx.keepDraft}
+            />
+          )
         }
         details={<LinkDetails rel={r} selected={isSel} />}
       />
@@ -1178,7 +1252,7 @@ export function RelationCard({ r, dim }) {
           header row. */}
       <CardActions>
         <ActionButtons
-          onRevise={() => onEditRelRequest(r)}
+          onRevise={openAt && (() => openAt("explanation"))}
           onWithdraw={
             r.status !== "withdrawn" ? () => onWithdrawRelRequest(r) : null
           }

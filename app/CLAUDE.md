@@ -425,9 +425,19 @@ top-right corner, then a rule and the stats under the statement.
   status — so a revision asks for nothing unless it reinstates. A simulation
   result's key (`simulationInputKey`) still tells `active` from `revised`, so
   the first rewording of an active element marks a result stale.
-- **A relation's explanation is reworded the same way** (`EditableText`,
-  which the statement uses too), through `handleReviseExplanation` — the
-  Revise dialog's bookkeeping (`reviseRelation`). Unlike a statement an
+- **A relation is revised on its card**, as an argument is
+  (`text_panel/RelationEditor.jsx`): Revise, Enter or F2, or a click into the
+  explanation, opens the editor at the explanation — what Enter opened before
+  the card had an editor — with the type picker between the two statements,
+  where "J1 supports P1" is read. The statements are shown, not edited: which
+  two elements a relation joins is what it is, and each is reworded on its own
+  card. Type and explanation save together as one step
+  (`onReviseRelation`, `handleRelationRevise`, logged "… was revised by the
+  user."); a type turned into entails or precludes makes the relation a
+  one-premise argument, and the focus follows it to that card. Where the view
+  hides relations that are not argument steps, only those are offered, plus
+  the relation's own type. The Revise relation dialog
+  (`EditRelationModal`) went with this, as the argument's had. An
   explanation may be emptied, and one with none offers "Add an explanation"
   where it can be edited — on the card under the pointer or selected only
   (`[data-empty]` in `index.css`), taken out of the layout otherwise, and
@@ -454,6 +464,30 @@ top-right corner, then a rule and the stats under the statement.
   nothing for `keep` to act on; where saving replaced the argument, `keep`
   hands it to the replacing argument's card. Not on History's past steps
   (`onReviseArgument` null there), where the card has no Revise at all.
+- **The editor outlives its card** (`text_panel/cardEditing.js`), a
+  relation's as an argument's. A selection made elsewhere — a node clicked on
+  the graph — rebuilds the panel and moves the card, which is then a new card;
+  held by the card, the editor went with it, unsaved changes and all. So
+  `TextTab` holds which card is open, by its key (state, `useCardEditing`),
+  and the editor's draft (a ref, `keepDraft` / `takeDraft`: it changes on
+  every key, and as state it would redraw every card each time). The draft is
+  the form, its undo history and the line the focus was in, which the next
+  editor drawn puts the focus back on — only if the rebuild dropped it. The
+  "Just added" card repeats an item that is also in its section; the editor
+  stays on the copy it was opened on (`drawsEditor`, `addedCardKey`) and
+  moves only when that copy goes. It closes when its item is no longer in the
+  state, an undo having taken it. A dimmed card is not dimmed while it holds
+  the editor. What the two editors share — the draft, the keys, the undo, the
+  fields and footer — is `cardEditor.js` (`useCardEditor`) and
+  `CardEditorParts.jsx`.
+- **Ctrl/⌘+Z in the editor undoes the editor's last change**, Ctrl/⌘+Shift+Z
+  or Ctrl+Y redoes, and the focus goes to the line undone. Never the
+  process's undo (REState's handler stands aside for a key already
+  `defaultPrevented`): nothing in the editor is a step until saved, and a step
+  undone under it left it showing what the step had taken away. Typing into
+  one field is one change until another field or another kind of change; a
+  premise taken out, added or swapped, the inference turned, or a relation's
+  type picked, is one each.
 - **Confidence is set from the card**: a click on its value opens the three
   presets (`ConfidenceField`), and picking one is a step
   (`handleSetConfidence`). **A revision, here as in the Revise dialog**: the
@@ -873,9 +907,9 @@ relation and an element, walk the cards, open Revise, Tab, Escape.
 
 **The cards are one list** (`text_panel/cardFocus.js`): one Tab stop, the
 arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
-Home/End from card to card. On a card, **Enter** (or F2) opens its statement —
-a relation's explanation, an argument's editor at its first premise — for
-rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. A card's own
+Home/End from card to card, Page Down/Up from section to section. On a card, **Enter** (or F2) opens its statement —
+a relation's editor at its explanation, an argument's at its first premise —
+for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. A card's own
 controls are tabbed to from that card only. Each card had been four or five
 Tab stops, and the thirtieth over a hundred presses away.
 
@@ -888,6 +922,19 @@ Tab stops, and the thirtieth over a hundred presses away.
   nearest such section between the card and the next one, and `onUnfold`,
   from `TextTab`, opens it. The focus goes in on the render that opening
   brings and on no later one.
+- **Page Down and Page Up go a section at a time** (`sectionJump`): Page
+  Down to the next section's first card, Page Up to the start of the
+  section, then to the previous one's. The arrows alone took dozens of presses
+  to get from the judgments to the arguments. A folded section is opened and
+  entered at its first card, either way; an empty one is passed over; past
+  the last section or before the first, the list's last or first card. The
+  section's heading is brought to the top of the panel (`goTo`), since
+  focusing scrolls only as far as the card, which going down leaves at the
+  bottom edge. **Every part of the panel holding cards is a section**
+  (`data-card-section`): the type sections, "Just added", and the
+  highlighted view's parts — the selection, its neighbours, its relations and
+  the rest — which were bare headings over cards until then, and are now
+  wrapped like the type sections, their sticky headings with them.
 - **Enter edits without selecting.** Selection cannot follow the focus, as it
   does in most listboxes: selecting rebuilds the panel around the selection
   and reorders it, so walking with the arrows would reshuffle the list under

@@ -11,6 +11,7 @@ import { useRef } from "react";
 import { Ctx } from "./TextTabContext.js";
 import { setCardDetails } from "./cardDetails.js";
 import { CardFocusCtx, useCardFocus } from "./cardFocus.js";
+import { useCardEditing } from "./cardEditing.js";
 import { ArgumentCard, ElementCard, RelationCard } from "./TextTabCards.jsx";
 import { tooltipText } from "../tooltipTestUtils.js";
 import { SCORE_MEASURES } from "../../constants/scoreMeasures.js";
@@ -24,7 +25,6 @@ const CTX = {
   selectedRel: null,
   onSelectRel: () => {},
   onEditRequest: () => {},
-  onEditRelRequest: () => {},
   onWithdrawRequest: () => {},
   onWithdrawRelRequest: () => {},
   onReinstate: () => {},
@@ -37,8 +37,19 @@ const CTX = {
   withdrawalDeltas: null,
 };
 
-const renderIn = (ui, ctx = {}) =>
-  render(<Ctx.Provider value={{ ...CTX, ...ctx }}>{ui}</Ctx.Provider>);
+/** The context as the panel gives it, with the panel's hold on which
+ * card is open as its editor (cardEditing.js). */
+function WithCtx({ ctx, children }) {
+  const value = { ...CTX, ...ctx };
+  const editing = useCardEditing(value.state.relations);
+  return (
+    <Ctx.Provider value={{ addedCardKey: null, ...editing, ...value }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+const renderIn = (ui, ctx = {}) => render(<WithCtx ctx={ctx}>{ui}</WithCtx>);
 
 const el = (overrides = {}) => ({
   id: "J1",
@@ -723,6 +734,7 @@ describe("ArgumentCard actions", () => {
     const onWithdrawRelRequest = vi.fn();
     const rels = joint();
     const { container, getByRole } = renderIn(<ArgumentCard rels={rels} />, {
+      state: { elements: [], relations: rels },
       onReviseArgument: () => {},
       onWithdrawRelRequest,
     });
@@ -923,26 +935,31 @@ describe("explanations, reworded on the card", () => {
     round: 4,
   };
 
-  it("rewords a relation's explanation, and can take it away", () => {
-    const onReviseExplanation = vi.fn();
+  it("rewords a relation's explanation in its editor, and can take it away", () => {
+    const onReviseRelation = vi.fn(() => ({}));
     const r = rel();
     const { getByText, getByRole } = renderIn(
       <RelationCard r={r} dim={false} />,
-      { state: STATE_WITH, onReviseExplanation },
+      { state: { ...STATE_WITH, relations: [r] }, onReviseRelation },
     );
     fireEvent.click(getByText("Because."));
-    const field = getByRole("textbox", {
-      name: "Explanation of J1 supports P1",
-    });
+    const field = getByRole("textbox", { name: "Explanation" });
+    expect(document.activeElement).toBe(field);
     fireEvent.change(field, { target: { value: "Because of X." } });
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "Because of X.");
+    expect(onReviseRelation).toHaveBeenLastCalledWith(r, {
+      type: "supports",
+      explanation: "Because of X.",
+    });
     fireEvent.click(getByText("Because."));
-    const again = getByRole("textbox", { name: /Explanation of J1/ });
+    const again = getByRole("textbox", { name: "Explanation" });
     fireEvent.change(again, { target: { value: "" } });
     fireEvent.keyDown(again, { key: "Enter" });
     // An explanation may be removed, where a statement may not be emptied.
-    expect(onReviseExplanation).toHaveBeenLastCalledWith(r, "");
+    expect(onReviseRelation).toHaveBeenLastCalledWith(r, {
+      type: "supports",
+      explanation: "",
+    });
   });
 
   it("offers to add one to an argument that has none, in its editor", () => {
@@ -958,7 +975,7 @@ describe("explanations, reworded on the card", () => {
     );
     const { getByText, getByRole } = renderIn(
       <ArgumentCard rels={rels} dim={false} />,
-      { state: STATE_WITH, onReviseArgument },
+      { state: { ...STATE_WITH, relations: rels }, onReviseArgument },
     );
     // Marked empty, which is what keeps it out of sight until the card is
     // hovered or selected (index.css).
@@ -1003,7 +1020,6 @@ describe("ArgumentCard, revised in place", () => {
       }),
       el({ id: "J10", text: "Distance does not discount obligations." }),
     ],
-    relations: [],
     round: 4,
   };
   const RELS = ["J7", "P6"].map((from) =>
@@ -1031,7 +1047,7 @@ describe("ArgumentCard, revised in place", () => {
   const show = (ctx = {}) => {
     const onReviseArgument = vi.fn(() => ({ argumentId: "a1" }));
     const utils = renderIn(<InList />, {
-      state: STATE,
+      state: { ...STATE, relations: RELS },
       onReviseArgument,
       ...ctx,
     });
@@ -1126,5 +1142,259 @@ describe("ArgumentCard, revised in place", () => {
     fireEvent.click(utils.getByText("Together."));
     expect(editor(utils)).toBeNull();
     expect(utils.card.querySelector("[data-editable]")).toBeNull();
+  });
+});
+
+// The panel rebuilds under an open editor — selecting moves an argument's
+// card between the highlighted part and the rest — and the editor, held by
+// the panel rather than the card, comes through it (cardEditing.js).
+describe("ArgumentCard editor, through a rebuild", () => {
+  const STATE = {
+    elements: [
+      el({ id: "J7", text: "Parents owe their own children more." }),
+      el({ id: "P6", type: "principle", text: "Strength is not existence." }),
+      el({ id: "J10", text: "Distance does not discount obligations." }),
+    ],
+    round: 4,
+  };
+  const RELS = ["J7", "P6"].map((from) =>
+    rel({ from, to: "J10", type: "jointly_entails", argumentId: "a1" }),
+  );
+  const ctx = {
+    state: { ...STATE, relations: RELS },
+    onReviseArgument: vi.fn(),
+  };
+
+  it("keeps the editor, its changes and its focus when the card is replaced", () => {
+    // A card under another parent is a new card, as a selection makes one.
+    const Panel = ({ moved }) =>
+      moved ? (
+        <section>
+          <ArgumentCard rels={RELS} />
+        </section>
+      ) : (
+        <div>
+          <ArgumentCard rels={RELS} />
+        </div>
+      );
+    const { getByRole, rerender, container } = renderIn(<Panel />, ctx);
+    fireEvent.click(getByRole("button", { name: "Revise" }));
+    fireEvent.change(getByRole("textbox", { name: "Premise 1" }), {
+      target: { value: "Reworded." },
+    });
+    rerender(
+      <WithCtx ctx={ctx}>
+        <Panel moved />
+      </WithCtx>,
+    );
+    expect(
+      container.querySelector(
+        "section [role=group][aria-label='Revise argument']",
+      ),
+    ).toBeTruthy();
+    expect(getByRole("textbox", { name: "Premise 1" }).value).toBe("Reworded.");
+    expect(document.activeElement).toBe(
+      getByRole("textbox", { name: "Premise 1" }),
+    );
+  });
+
+  it("stays on the copy it was opened on, while there are two", () => {
+    const { getAllByRole, queryAllByRole, rerender, container } = renderIn(
+      <>
+        <ArgumentCard rels={RELS} added />
+        <ArgumentCard rels={RELS} />
+      </>,
+      { ...ctx, addedCardKey: "arg:a1" },
+    );
+    const [, listCopy] = container.querySelectorAll("[data-card-key='arg:a1']");
+    fireEvent.click(getAllByRole("button", { name: "Revise" })[1]);
+    expect(queryAllByRole("group", { name: "Revise argument" })).toHaveLength(
+      1,
+    );
+    expect(
+      listCopy.querySelector("[aria-label='Revise argument']"),
+    ).toBeTruthy();
+    // The "Just added" copy gone, as selecting takes it away: still one.
+    rerender(
+      <WithCtx ctx={ctx}>
+        <ArgumentCard rels={RELS} />
+      </WithCtx>,
+    );
+    expect(queryAllByRole("group", { name: "Revise argument" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("moves to the remaining copy when the one it was on goes", () => {
+    const { getAllByRole, queryAllByRole, rerender } = renderIn(
+      <>
+        <ArgumentCard rels={RELS} added />
+        <ArgumentCard rels={RELS} />
+      </>,
+      { ...ctx, addedCardKey: "arg:a1" },
+    );
+    fireEvent.click(getAllByRole("button", { name: "Revise" })[0]);
+    expect(queryAllByRole("group", { name: "Revise argument" })).toHaveLength(
+      1,
+    );
+    rerender(
+      <WithCtx ctx={ctx}>
+        <ArgumentCard rels={RELS} />
+      </WithCtx>,
+    );
+    expect(queryAllByRole("group", { name: "Revise argument" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("closes when its argument is no longer there", () => {
+    const { getByRole, queryByRole, rerender } = renderIn(
+      <ArgumentCard rels={RELS} />,
+      ctx,
+    );
+    fireEvent.click(getByRole("button", { name: "Revise" }));
+    // An undo took the argument away; its card, drawn from a stale list,
+    // would otherwise open on it again.
+    rerender(
+      <WithCtx ctx={{ ...ctx, state: { ...STATE, relations: [] } }}>
+        <ArgumentCard rels={RELS} />
+      </WithCtx>,
+    );
+    expect(queryByRole("group", { name: "Revise argument" })).toBeNull();
+  });
+});
+
+// A relation is revised on its card as an argument is: no dialog, the editor
+// held by the panel through a rebuild, the focus back on the card after.
+describe("RelationCard, revised in place", () => {
+  const STATE = {
+    elements: [el(), el({ id: "P1", type: "principle", text: "A principle." })],
+    round: 4,
+  };
+  const R = rel();
+
+  function InList(props) {
+    const listRef = useRef(null);
+    const focus = useCardFocus(listRef, null);
+    return (
+      <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
+        <CardFocusCtx.Provider value={focus.context}>
+          <RelationCard r={R} dim={false} {...props} />
+        </CardFocusCtx.Provider>
+      </div>
+    );
+  }
+  const show = (ctx = {}) => {
+    const onReviseRelation = vi.fn(() => ({}));
+    const utils = renderIn(<InList />, {
+      state: { ...STATE, relations: [R] },
+      onReviseRelation,
+      ...ctx,
+    });
+    const card = utils.container.querySelector("[data-card-key^='rel:']");
+    return { ...utils, card, onReviseRelation };
+  };
+  const editor = (utils) =>
+    utils.queryByRole("group", { name: "Revise relation" });
+
+  it("opens on Enter at the explanation, and gives the card the focus back on Escape", () => {
+    const utils = show();
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    const field = utils.getByRole("textbox", { name: "Explanation" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(editor(utils)).toBeNull();
+    expect(utils.onReviseRelation).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(utils.card);
+  });
+
+  it("opens from the pencil, the row still and the actions aside", () => {
+    const utils = show();
+    fireEvent.click(utils.getByRole("button", { name: "Revise" }));
+    expect(editor(utils)).toBeTruthy();
+    expect(utils.card.dataset.editing).toBe("");
+    expect(utils.card.querySelector("[data-card-row]")).toBeNull();
+    expect(utils.card.querySelector("[data-card-select]")).toBeNull();
+  });
+
+  it("saves the type and explanation as one revision", () => {
+    const utils = show();
+    fireEvent.click(utils.getByRole("button", { name: "Revise" }));
+    fireEvent.click(utils.getByRole("combobox", { name: "Relation type" }));
+    fireEvent.click(
+      utils
+        .getAllByRole("option")
+        .find((o) => o.getAttribute("data-value") === "conflicts"),
+    );
+    const field = utils.getByRole("textbox", { name: "Explanation" });
+    fireEvent.change(field, { target: { value: "They clash." } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(utils.onReviseRelation).toHaveBeenCalledTimes(1);
+    expect(utils.onReviseRelation).toHaveBeenCalledWith(R, {
+      type: "conflicts",
+      explanation: "They clash.",
+    });
+    expect(editor(utils)).toBeNull();
+  });
+
+  it("is read only where the relation cannot be revised", () => {
+    const utils = show({ onReviseRelation: null });
+    act(() => utils.card.focus());
+    fireEvent.keyDown(utils.card, { key: "Enter" });
+    fireEvent.click(utils.getByText("Because."));
+    expect(editor(utils)).toBeNull();
+    expect(utils.queryByRole("button", { name: "Revise" })).toBeNull();
+  });
+
+  it("keeps the editor and its changes when the card is replaced", () => {
+    const ctx = {
+      state: { ...STATE, relations: [R] },
+      onReviseRelation: vi.fn(),
+    };
+    const Panel = ({ moved }) =>
+      moved ? (
+        <section>
+          <RelationCard r={R} />
+        </section>
+      ) : (
+        <div>
+          <RelationCard r={R} />
+        </div>
+      );
+    const { getByRole, rerender } = renderIn(<Panel />, ctx);
+    fireEvent.click(getByRole("button", { name: "Revise" }));
+    fireEvent.change(getByRole("textbox", { name: "Explanation" }), {
+      target: { value: "Kept." },
+    });
+    rerender(
+      <WithCtx ctx={ctx}>
+        <Panel moved />
+      </WithCtx>,
+    );
+    expect(getByRole("textbox", { name: "Explanation" }).value).toBe("Kept.");
+  });
+
+  it('stays on the copy it was opened on, while "Just added" shows it too', () => {
+    const ctx = {
+      state: { ...STATE, relations: [R] },
+      onReviseRelation: vi.fn(),
+      addedCardKey: "rel:J1>P1:supports:2",
+    };
+    const { getAllByRole, queryAllByRole, container } = renderIn(
+      <>
+        <RelationCard r={R} added />
+        <RelationCard r={R} />
+      </>,
+      ctx,
+    );
+    fireEvent.click(getAllByRole("button", { name: "Revise" })[1]);
+    expect(queryAllByRole("group", { name: "Revise relation" })).toHaveLength(
+      1,
+    );
+    const [, listCopy] = container.querySelectorAll("[data-card-key^='rel:']");
+    expect(
+      listCopy.querySelector("[aria-label='Revise relation']"),
+    ).toBeTruthy();
   });
 });

@@ -612,14 +612,13 @@ describe("handleReviseElementText", () => {
   });
 });
 
-// ─── handleRelEditSave ────────────────────────────────────────────────────────
+// ─── handleRelationRevise ─────────────────────────────────────────────────────
 
-describe("handleRelEditSave", () => {
+describe("handleRelationRevise", () => {
   it("updates relation type and explanation and sets status to 'revised'", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "Actually conflicts" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "Actually conflicts" });
     });
     const rel = result.current.state.relations[0];
     expect(rel.type).toBe("conflicts");
@@ -629,30 +628,19 @@ describe("handleRelEditSave", () => {
 
   it("sets revisedRound to the new round", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "x" });
     });
     expect(result.current.state.relations[0].revisedRound).toBe(2);
   });
 
   it("increments state.round and appends a log entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "x" });
     });
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log).toHaveLength(1);
-  });
-
-  it("clears editingRel after save", () => {
-    const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
-    act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
-    });
-    expect(result.current.editingRel).toBeNull();
   });
 
   // A joint argument: two premises, one relation each, one argumentId.
@@ -667,9 +655,8 @@ describe("handleRelEditSave", () => {
 
   it("revises every premise of an argument, not only the row pressed", () => {
     const { result } = renderHook(() => useREActions(jointArgument()));
-    act(() => result.current.setEditingRel(result.current.state.relations[1]));
     act(() => {
-      result.current.handleRelEditSave({ type: "jointly_precludes", explanation: "Rather not" });
+      result.current.handleRelationRevise(result.current.state.relations[1], { type: "jointly_precludes", explanation: "Rather not" });
     });
     for (const rel of result.current.state.relations) {
       expect(rel.type).toBe("jointly_precludes");
@@ -678,19 +665,17 @@ describe("handleRelEditSave", () => {
       expect(rel.status).toBe("revised");
     }
     expect(result.current.state.log.at(-1).findings).toBe(
-      "Argument J1, J2 → P1 was edited by the user.",
+      "Argument J1, J2 → P1 was revised by the user.",
     );
   });
 
   it("changes nothing when a relation's fields are unchanged", () => {
     const initial = baseState();
     const { result } = renderHook(() => useREActions(initial));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "supports", explanation: "J1 supports P1" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "supports", explanation: "J1 supports P1" });
     });
     expect(result.current.state).toBe(initial);
-    expect(result.current.editingRel).toBeNull();
   });
 
   // Every premise is revised with the argument, so a no-op save here used to
@@ -698,9 +683,8 @@ describe("handleRelEditSave", () => {
   it("changes nothing when an argument's fields are unchanged", () => {
     const initial = jointArgument();
     const { result } = renderHook(() => useREActions(initial));
-    act(() => result.current.setEditingRel(result.current.state.relations[1]));
     act(() => {
-      result.current.handleRelEditSave({ type: "jointly_entails", explanation: "Together" });
+      result.current.handleRelationRevise(result.current.state.relations[1], { type: "jointly_entails", explanation: "Together" });
     });
     expect(result.current.state).toBe(initial);
     expect(result.current.state.relations.map((r) => r.status)).toEqual([undefined, undefined]);
@@ -708,11 +692,31 @@ describe("handleRelEditSave", () => {
 
   it("gives a relation turned into entails an argument of its own", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "entails", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "entails", explanation: "x" });
     });
     expect(result.current.state.relations[0].argumentId).toBeTruthy();
+  });
+
+  // The card follows the relation to its argument's card, by this id.
+  it("returns the argument the relation is after", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    let after;
+    act(() => {
+      after = result.current.handleRelationRevise(
+        result.current.state.relations[0],
+        { type: "entails", explanation: "x" },
+      );
+    });
+    expect(after.argumentId).toBe(result.current.state.relations[0].argumentId);
+    let unchanged;
+    act(() => {
+      unchanged = result.current.handleRelationRevise(
+        result.current.state.relations[0],
+        { type: "entails", explanation: "x" },
+      );
+    });
+    expect(unchanged.argumentId).toBe(after.argumentId);
   });
 });
 
@@ -756,9 +760,8 @@ describe("revision history", () => {
 
   it("records a relation's previous explanation", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() =>
-      result.current.handleRelEditSave({
+      result.current.handleRelationRevise(result.current.state.relations[0], {
         type: "supports",
         explanation: "Reworded",
       }),
@@ -2215,57 +2218,5 @@ describe("handleSetConfidence", () => {
     act(() => result.current.handleSetConfidence("J1", 1.0));
     expect(result.current.state.round).toBe(1);
     expect(result.current.state.log).toHaveLength(0);
-  });
-});
-
-describe("handleReviseExplanation", () => {
-  it("revises the relation as the dialog would, logged as made in the panel", () => {
-    const { result } = renderHook(() => useREActions(baseState()));
-    const rel = result.current.state.relations[0];
-    act(() => result.current.handleReviseExplanation(rel, "Because of X."));
-    const r = result.current.state.relations[0];
-    expect(r.explanation).toBe("Because of X.");
-    expect(r.status).toBe("revised");
-    expect(r.history.at(-1)).toMatchObject({
-      type: "revised",
-      previousText: "J1 supports P1",
-    });
-    expect(result.current.state.log[0].findings).toMatch(/explanation reworded .* text panel/);
-  });
-
-  it("rewords every premise of a joint argument together", () => {
-    const premise = (from) =>
-      makeRel({
-        from,
-        to: "J9",
-        type: "jointly_entails",
-        argumentId: "A1",
-        explanation: "Old.",
-      });
-    const { result } = renderHook(() =>
-      useREActions(baseState({ relations: [premise("P1"), premise("P2")] })),
-    );
-    act(() =>
-      result.current.handleReviseExplanation(
-        result.current.state.relations[0],
-        "New.",
-      ),
-    );
-    expect(result.current.state.relations.map((r) => r.explanation)).toEqual([
-      "New.",
-      "New.",
-    ]);
-    expect(result.current.state.round).toBe(2);
-  });
-
-  it("records nothing for an unchanged explanation", () => {
-    const { result } = renderHook(() => useREActions(baseState()));
-    act(() =>
-      result.current.handleReviseExplanation(
-        result.current.state.relations[0],
-        "J1 supports P1",
-      ),
-    );
-    expect(result.current.state.round).toBe(1);
   });
 });

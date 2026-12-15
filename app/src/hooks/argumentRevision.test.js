@@ -50,13 +50,11 @@ const process = () => ({
 
 function revise(form, initial = process()) {
   const hook = renderHook(() => useREActions(initial));
-  act(() => hook.result.current.setEditingRel(initial.relations[0]));
   act(() =>
-    hook.result.current.handleArgumentRevise({
-      negated: false,
-      explanation: "Together.",
-      ...form,
-    }),
+    hook.result.current.handleArgumentRevise(
+      { negated: false, explanation: "Together.", ...form },
+      initial.relations[0],
+    ),
   );
   return hook;
 }

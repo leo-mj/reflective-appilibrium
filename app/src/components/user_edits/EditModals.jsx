@@ -1,30 +1,22 @@
 /**
- * @fileoverview Overlay modals for editing elements/relations and confirming withdrawal.
+ * @fileoverview Overlay modals for editing elements and confirming withdrawal.
+ * Relations and arguments are revised on their own cards
+ * (`text_panel/RelationEditor.jsx`, `text_panel/ArgumentEditor.jsx`).
  * @module components/user_edits/EditModals
  */
 
 import { EditModal } from "./EditModal.jsx";
-import { EditRelationModal } from "./EditRelationModal.jsx";
 import { WithdrawReasonModal } from "./WithdrawReasonModal.jsx";
-import { argumentRelationsOf } from "../../utils/stateUtils.js";
 
 export function EditModals({
   editingEl,
   setEditingEl,
   onEditSave,
-  editingRel,
-  setEditingRel,
-  onRelEditSave,
-  relations,
-  argumentsOnly,
   round,
   withdrawingId,
   onWithdrawConfirm,
   onWithdrawCancel,
 }) {
-  // An argument is revised in its own card (`ArgumentEditor`), never here:
-  // this dialog would take one link of it for the whole.
-  const argument = editingRel && argumentRelationsOf(relations, editingRel);
   return (
     <>
       {editingEl && (
@@ -33,15 +25,6 @@ export function EditModals({
           currentRound={round}
           onSave={onEditSave}
           onCancel={() => setEditingEl(null)}
-        />
-      )}
-      {editingRel && !argument && (
-        <EditRelationModal
-          relation={editingRel}
-          argumentsOnly={argumentsOnly}
-          currentRound={round}
-          onSave={onRelEditSave}
-          onCancel={() => setEditingRel(null)}
         />
       )}
       {withdrawingId && (
