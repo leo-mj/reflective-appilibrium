@@ -1398,3 +1398,71 @@ describe("RelationCard, revised in place", () => {
     ).toBeTruthy();
   });
 });
+
+// Delete or Backspace on a card is its Withdraw or Reinstate button.
+describe("Delete on a card", () => {
+  const press = (container, key = "Delete") => {
+    const card = container.querySelector("[data-card-key]");
+    fireEvent.keyDown(card, { key });
+  };
+
+  it("asks to withdraw an element, as its button does, and reinstates a withdrawn or rejected one", () => {
+    const onWithdrawRequest = vi.fn();
+    const onReinstate = vi.fn();
+    const ctx = { onWithdrawRequest, onReinstate };
+    const active = renderIn(<ElementCard e={el()} dim={false} />, ctx);
+    press(active.container);
+    expect(onWithdrawRequest).toHaveBeenCalledWith("J1");
+    active.unmount();
+    for (const status of ["withdrawn", "rejected"]) {
+      const { container, unmount } = renderIn(
+        <ElementCard e={el({ status })} dim={false} />,
+        ctx,
+      );
+      press(container, "Backspace");
+      unmount();
+    }
+    expect(onReinstate).toHaveBeenCalledTimes(2);
+    expect(onWithdrawRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("withdraws or reinstates a relation", () => {
+    const onWithdrawRelRequest = vi.fn();
+    const onReinstateRel = vi.fn();
+    const ctx = { onWithdrawRelRequest, onReinstateRel };
+    const r = rel();
+    const one = renderIn(<RelationCard r={r} dim={false} />, ctx);
+    press(one.container);
+    expect(onWithdrawRelRequest).toHaveBeenCalledWith(r);
+    one.unmount();
+    const w = rel({ status: "withdrawn" });
+    const two = renderIn(<RelationCard r={w} dim={false} />, ctx);
+    press(two.container);
+    expect(onReinstateRel).toHaveBeenCalledWith(w);
+  });
+
+  it("withdraws or reinstates the whole argument", () => {
+    const onWithdrawRelRequest = vi.fn();
+    const onReinstateRel = vi.fn();
+    const ctx = { onWithdrawRelRequest, onReinstateRel };
+    const joint = (status) =>
+      ["J7", "P6"].map((from) =>
+        rel({
+          from,
+          to: "J10",
+          type: "jointly_entails",
+          argumentId: "a1",
+          status,
+        }),
+      );
+    const rels = joint("active");
+    const one = renderIn(<ArgumentCard rels={rels} />, ctx);
+    press(one.container);
+    expect(onWithdrawRelRequest).toHaveBeenCalledWith(rels[0]);
+    one.unmount();
+    const gone = joint("withdrawn");
+    const two = renderIn(<ArgumentCard rels={gone} />, ctx);
+    press(two.container);
+    expect(onReinstateRel).toHaveBeenCalledWith(gone[0]);
+  });
+});

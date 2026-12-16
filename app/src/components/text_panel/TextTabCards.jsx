@@ -485,6 +485,9 @@ export function ElementCard({ e, dim, framed = true }) {
           list,
           onSelect: () => onSelect((prev) => (prev === e.id ? null : e.id)),
           onEdit: () => editRef.current?.open(),
+          // As its buttons: Withdraw asks for a reason first.
+          onRemove: () =>
+            isW || isR ? onReinstate(e.id) : onWithdrawRequest(e.id),
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
@@ -1000,6 +1003,13 @@ export function ArgumentCard({ rels, dim, added = false }) {
           list,
           onSelect: revising ? () => {} : select,
           onEdit: openAt && !revising ? () => openAt("premise-0") : undefined,
+          // The whole argument, as its buttons.
+          onRemove: revising
+            ? undefined
+            : () =>
+                r0.status === "withdrawn"
+                  ? onReinstateRel(r0)
+                  : onWithdrawRelRequest(r0),
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
@@ -1196,6 +1206,12 @@ export function RelationCard({ r, dim, added = false }) {
           // The explanation, as Enter opened before the card had an editor:
           // the type is a Shift+Tab away.
           onEdit: openAt && !revising ? () => openAt("explanation") : undefined,
+          onRemove: revising
+            ? undefined
+            : () =>
+                r.status === "withdrawn"
+                  ? onReinstateRel(r)
+                  : onWithdrawRelRequest(r),
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}

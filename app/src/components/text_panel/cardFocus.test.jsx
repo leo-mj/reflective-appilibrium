@@ -17,7 +17,7 @@ afterEach(cleanup);
 const focusOn = (el) => act(() => el.focus());
 
 /** A card as the panel's are: keyed, a select button, an action. */
-function Card({ id, selected, onSelect, onEdit }) {
+function Card({ id, selected, onSelect, onEdit, onRemove }) {
   const list = useCardFocusList();
   const key = `el:${id}`;
   return (
@@ -25,7 +25,7 @@ function Card({ id, selected, onSelect, onEdit }) {
       data-card-key={key}
       data-selected={selected || undefined}
       onKeyDown={(ev) =>
-        cardKeyDown(ev, { cardKey: key, list, onSelect, onEdit })
+        cardKeyDown(ev, { cardKey: key, list, onSelect, onEdit, onRemove })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
     >
@@ -331,6 +331,98 @@ describe("Page Down and Page Up", () => {
     page("PageDown");
     expect(document.activeElement).toBe(button);
     expect(cardOf(container, "J1")).toBeTruthy();
+  });
+});
+
+/**
+ * A list whose cards Delete takes out — at once, as a relation is withdrawn
+ * where withdrawn ones are hidden, or (`asking`) after a dialog confirms it,
+ * as an element's withdrawal asks for a reason.
+ */
+function Removable({ asking = false, onRemove = () => {} }) {
+  const listRef = useRef(null);
+  const [ids, setIds] = useState(["J1", "J2", "J3"]);
+  const [confirming, setConfirming] = useState(null);
+  const focus = useCardFocus(listRef, null);
+  const remove = (id) => setIds((all) => all.filter((x) => x !== id));
+  return (
+    <>
+      <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
+        <CardFocusCtx.Provider value={focus.context}>
+          {ids.map((id) => (
+            <Card
+              key={id}
+              id={id}
+              onSelect={() => {}}
+              onRemove={() => {
+                onRemove(id);
+                if (asking) setConfirming(id);
+                else remove(id);
+              }}
+            />
+          ))}
+        </CardFocusCtx.Provider>
+      </div>
+      {confirming && (
+        <div role="dialog">
+          <button
+            autoFocus
+            onClick={() => {
+              remove(confirming);
+              setConfirming(null);
+            }}
+          >
+            Withdraw
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// Delete or Backspace on a card does what its Withdraw or Reinstate button
+// does; where that takes the card out of the list, the focus goes to the card
+// next to it rather than to the page.
+describe("Delete on a card", () => {
+  it("withdraws or reinstates it, by Delete or a Mac's Backspace", () => {
+    const onRemove = vi.fn();
+    const { container } = render(<Removable onRemove={onRemove} />);
+    focusOn(cardOf(container, "J1"));
+    fireEvent.keyDown(document.activeElement, { key: "Delete" });
+    expect(onRemove).toHaveBeenLastCalledWith("J1");
+    focusOn(cardOf(container, "J2"));
+    fireEvent.keyDown(document.activeElement, { key: "Backspace" });
+    expect(onRemove).toHaveBeenLastCalledWith("J2");
+  });
+
+  it("leaves a key pressed in a control inside the card alone", () => {
+    const onRemove = vi.fn();
+    const { getByRole } = render(<Removable onRemove={onRemove} />);
+    focusOn(getByRole("button", { name: "Revise J1" }));
+    fireEvent.keyDown(document.activeElement, { key: "Delete" });
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it("puts the focus on the next card when the card leaves the list", () => {
+    const { container } = render(<Removable />);
+    focusOn(cardOf(container, "J2"));
+    fireEvent.keyDown(document.activeElement, { key: "Delete" });
+    expect(cardOf(container, "J2")).toBeNull();
+    expect(document.activeElement).toBe(cardOf(container, "J3"));
+    // The last card has no next: the one before it.
+    fireEvent.keyDown(document.activeElement, { key: "Delete" });
+    expect(document.activeElement).toBe(cardOf(container, "J1"));
+  });
+
+  it("waits for a dialog that asks first, then does the same", () => {
+    const { container, getByRole } = render(<Removable asking />);
+    focusOn(cardOf(container, "J1"));
+    fireEvent.keyDown(document.activeElement, { key: "Delete" });
+    const confirm = getByRole("button", { name: "Withdraw" });
+    focusOn(confirm);
+    fireEvent.click(confirm);
+    expect(cardOf(container, "J1")).toBeNull();
+    expect(document.activeElement).toBe(cardOf(container, "J2"));
   });
 });
 

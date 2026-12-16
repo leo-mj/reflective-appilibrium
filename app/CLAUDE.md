@@ -916,7 +916,7 @@ relation and an element, walk the cards, open Revise, Tab, Escape.
 arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
 Home/End from card to card, Page Down/Up from section to section. On a card, **Enter** (or F2) opens its statement —
 a relation's editor at its explanation, an argument's at its first premise —
-for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. A card's own
+for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. **Delete** (or Backspace) withdraws or reinstates. A card's own
 controls are tabbed to from that card only. Each card had been four or five
 Tab stops, and the thirtieth over a hundred presses away.
 
@@ -942,6 +942,17 @@ Tab stops, and the thirtieth over a hundred presses away.
   highlighted view's parts — the selection, its neighbours, its relations and
   the rest — which were bare headings over cards until then, and are now
   wrapped like the type sections, their sticky headings with them.
+- **Delete or Backspace is the card's Withdraw or Reinstate button**
+  (`onRemove` in `cardKeyDown`), whichever the card shows: an element's
+  withdrawal asks for its reason in the same dialog, a relation's or an
+  argument's is made at once (the whole argument), and the undo notice comes
+  as it does for the buttons. Backspace because a Mac keyboard's Delete key
+  sends it. Only on the card itself, so a field or an open editor keeps both
+  keys. **Where that takes the card out of the list** — withdrawn items
+  hidden from the legend — the focus goes to the card that was next to it,
+  or the one before the last (`keep(key, { orNeighbour: true })`), rather
+  than to the page. The list holds on to that through a dialog the card
+  opened, since the change comes when it closes.
 - **Enter edits without selecting.** Selection cannot follow the focus, as it
   does in most listboxes: selecting rebuilds the panel around the selection
   and reorders it, so walking with the arrows would reshuffle the list under

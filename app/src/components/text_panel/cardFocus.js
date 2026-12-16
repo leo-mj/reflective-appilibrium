@@ -217,14 +217,27 @@ export function useCardFocus(listRef, preferred, onUnfold) {
         else card.focus();
       }
     }
-    const key = pending.current;
-    if (!key || !list) return;
+    if (!pending.current || !list) return;
+    const { key, fallback } = pending.current;
     const card = cardsIn(list).find((c) => c.dataset.cardKey === key);
-    if (!card) return;
+    if (!card) {
+      // Gone from the list — withdrawn where withdrawn items are hidden —
+      // so to the card that was next to it, if the focus was dropped.
+      const near =
+        fallback && cardsIn(list).find((c) => c.dataset.cardKey === fallback);
+      const active = document.activeElement;
+      if (near && (!active || active === document.body)) {
+        pending.current = null;
+        near.focus({ preventScroll: true });
+      }
+      return;
+    }
     // Still in the card: the rebuild has not come yet — a select button's
-    // Enter asks before its click selects — so hold on to it.
+    // Enter asks before its click selects — so hold on to it. Likewise in a
+    // dialog the card opened (an element's withdrawal asks for a reason): the
+    // change comes when it closes.
     const active = document.activeElement;
-    if (card.contains(active)) return;
+    if (card.contains(active) || active?.closest?.('[role="dialog"]')) return;
     pending.current = null;
     // Put back only if it was dropped: a reader who has moved on keeps it.
     if (!active || active === document.body)
@@ -296,9 +309,20 @@ export function useCardFocus(listRef, preferred, onUnfold) {
       cards[to]?.focus();
     },
     context: {
-      /** The focus goes back to this card after the coming rebuild. */
-      keep: (key) => {
-        pending.current = key;
+      /**
+       * The focus goes back to this card after the coming rebuild — or, with
+       * `orNeighbour`, to the card next to it, where the change takes it out
+       * of the list.
+       */
+      keep: (key, { orNeighbour = false } = {}) => {
+        let fallback = null;
+        if (orNeighbour) {
+          const cards = cardsIn(listRef.current);
+          const at = cards.findIndex((c) => c.dataset.cardKey === key);
+          if (at >= 0)
+            fallback = (cards[at + 1] ?? cards[at - 1])?.dataset.cardKey;
+        }
+        pending.current = { key, fallback };
         setCurrent(key);
       },
     },
@@ -340,9 +364,14 @@ export function cardClick(ev, { cardKey: key, list }) {
  * @param {string}   card.cardKey
  * @param {function} card.onSelect - Space.
  * @param {function} [card.onEdit] - Enter or F2: opens its text.
+ * @param {function} [card.onRemove] - Delete or Backspace: what its Withdraw
+ *   or Reinstate button does — whichever the card offers.
  * @param {{ keep: function }|null} card.list - From `useCardFocusList`.
  */
-export function cardKeyDown(ev, { cardKey: key, onSelect, onEdit, list }) {
+export function cardKeyDown(
+  ev,
+  { cardKey: key, onSelect, onEdit, onRemove, list },
+) {
   // A press on a select button inside the card selects too, and the panel
   // rebuilds under it just the same: the focus comes back to the card.
   if (
@@ -361,5 +390,10 @@ export function cardKeyDown(ev, { cardKey: key, onSelect, onEdit, list }) {
   } else if ((ev.key === "Enter" || ev.key === "F2") && onEdit) {
     ev.preventDefault();
     onEdit();
+  } else if ((ev.key === "Delete" || ev.key === "Backspace") && onRemove) {
+    // Backspace too: a Mac keyboard's Delete key sends it.
+    ev.preventDefault();
+    list?.keep(key, { orNeighbour: true });
+    onRemove();
   }
 }
