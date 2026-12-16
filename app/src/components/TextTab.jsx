@@ -18,7 +18,12 @@ import { useTextTabData } from "../hooks/useTextTabData.js";
 import { useActiveSection } from "../hooks/useActiveSection.js";
 import { Ctx } from "./text_panel/TextTabContext.js";
 import { linkCardKey, useCardEditing } from "./text_panel/cardEditing.js";
-import { CardFocusCtx, cardKey, useCardFocus } from "./text_panel/cardFocus.js";
+import {
+  CardFocusCtx,
+  cardKey,
+  cardsIn,
+  useCardFocus,
+} from "./text_panel/cardFocus.js";
 import {
   ArgumentCard,
   ElementCard,
@@ -451,6 +456,17 @@ export function TextTab({
             isCollapsed={isCollapsed}
             search={search}
             onSearch={setSearch}
+            // From the search to the cards: the first of what it found, or
+            // the card the list's Tab stop is on.
+            onLeave={(where) => {
+              const cards = cardsIn(listRef.current);
+              const card =
+                where === "first"
+                  ? cards[0]
+                  : (cards.find((c) => c.tabIndex === 0) ?? cards[0]);
+              card?.focus();
+              return Boolean(card);
+            }}
             onNavigate={navigateTo}
             isWide={isWide}
           />

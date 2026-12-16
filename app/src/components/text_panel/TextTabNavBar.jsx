@@ -22,6 +22,9 @@ const titleCase = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
  * @param {function} props.onSearch      - Called with the new query string.
  * @param {function} props.onNavigate    - Called with the section key when a pill is clicked.
  * @param {boolean}  [props.isWide=true] - Narrow drops the pills for a full-width search.
+ * @param {function} [props.onLeave] - `("first" | "back")`: takes the focus
+ *   from the search to the cards — the first, or the one it was on — and says
+ *   whether there was one.
  */
 export function NavBar({
   navItems,
@@ -31,6 +34,7 @@ export function NavBar({
   onSearch,
   onNavigate,
   isWide = true,
+  onLeave,
 }) {
   if (!navItems.length) return null;
   return (
@@ -90,8 +94,25 @@ export function NavBar({
         })}
       <input
         type="search"
+        // Ctrl/⌘+F comes here while nothing is selected (REState).
+        data-panel-search
         value={search}
         onChange={(e) => onSearch(e.target.value)}
+        // Out to the cards by keyboard: ↓ or Enter to the first of what the
+        // search found; Escape clears the search, and pressed again goes back
+        // to the card the reader came from. Cleared here rather than left to
+        // the browser, which clears a search field on Escape in some and not
+        // in others.
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "ArrowDown" || e.key === "Enter") {
+            if (onLeave?.("first")) e.preventDefault();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            if (search) onSearch("");
+            else onLeave?.("back");
+          }
+        }}
         placeholder="Search…"
         // A placeholder is no name: it goes when typing starts, and not every
         // screen reader reads it.

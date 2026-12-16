@@ -317,6 +317,20 @@ export default function REState({
       // undoes its own changes, none of them a step yet.
       if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
 
+      // Ctrl/⌘+F goes to the text panel's search once nothing is selected:
+      // Escape lets go of the selection first, which the reader asked for, so
+      // the shortcut never pulls them out of the card they picked. Selected,
+      // or with the search not on screen, it is the browser's find again.
+      if (e.key.toLowerCase() === "f" && !e.shiftKey && !e.altKey) {
+        const box = document.querySelector("[data-panel-search]");
+        if (!selected && !selectedRel && box?.getClientRects().length) {
+          e.preventDefault();
+          box.focus();
+          box.select();
+        }
+        return;
+      }
+
       // Ctrl/Cmd+Shift+Z, and Ctrl+Y for the Windows habit.
       const isRedo =
         (e.key === "z" && e.shiftKey) || (e.key === "y" && !e.shiftKey);
@@ -332,7 +346,14 @@ export default function REState({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo, handleSelectNode, tourActive]);
+  }, [
+    handleUndo,
+    handleRedo,
+    handleSelectNode,
+    tourActive,
+    selected,
+    selectedRel,
+  ]);
 
   const dims = useWindowSize();
   // Through the hook rather than a comparison written out here: it is the app's

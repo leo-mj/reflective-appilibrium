@@ -10,6 +10,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  act,
 } from "@testing-library/react";
 
 import REState from "./REState.jsx";
@@ -526,6 +527,100 @@ describe("Escape", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(j1Badge().getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("Ctrl/⌘+F", () => {
+  const j1Badge = () => screen.getAllByRole("button", { name: "Select J1" })[0];
+  const box = (container) => container.querySelector("[data-panel-search]");
+  // jsdom lays nothing out, so every box has no rects: say which is drawn.
+  const drawn = (el, shown = true) => {
+    el.getClientRects = () => (shown ? [{}] : []);
+    return el;
+  };
+  const press = (target, init = { ctrlKey: true }) => {
+    const ev = new KeyboardEvent("keydown", {
+      key: "f",
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    act(() => {
+      target.dispatchEvent(ev);
+    });
+    return ev;
+  };
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    "goes to the search once nothing is selected (%o)",
+    (mods) => {
+      const { container } = open();
+      drawn(box(container));
+      const ev = press(document.body, mods);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(box(container));
+    },
+  );
+
+  it("is the browser's find while a card is selected, until Escape", () => {
+    const { container } = open();
+    drawn(box(container));
+    fireEvent.click(j1Badge());
+    const ev = press(document.body);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(box(container));
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(press(document.body).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(box(container));
+  });
+
+  it("is the browser's find where the search is not on screen", () => {
+    const { container } = open();
+    drawn(box(container), false);
+    expect(press(document.body).defaultPrevented).toBe(false);
+  });
+
+  it("is the browser's find from inside a field", () => {
+    const { container } = open();
+    drawn(box(container));
+    fireEvent.click(j1Badge());
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: "Select J1" })[0]
+        .closest('[data-card="element"]')
+        .querySelector(".card-statement"),
+    );
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    expect(press(field).defaultPrevented).toBe(false);
+  });
+
+  it("comes back out: ↓ to what it found, Escape to where the reader was", () => {
+    const { container } = open();
+    drawn(box(container));
+    const j1Card = j1Badge().closest("[data-card-key]");
+    act(() => j1Card.focus());
+    press(j1Card);
+    expect(document.activeElement).toBe(box(container));
+
+    // Nothing typed: Escape goes straight back to J1's card.
+    fireEvent.keyDown(box(container), { key: "Escape" });
+    expect(document.activeElement).toBe(j1Card);
+
+    press(j1Card);
+    fireEvent.change(box(container), { target: { value: "J1" } });
+    fireEvent.keyDown(box(container), { key: "ArrowDown" });
+    const first = container.querySelector("[data-card-key]");
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("leaves Ctrl+Shift+F alone", () => {
+    const { container } = open();
+    drawn(box(container));
+    expect(
+      press(document.body, { ctrlKey: true, shiftKey: true }).defaultPrevented,
+    ).toBe(false);
   });
 });
 

@@ -100,6 +100,70 @@ describe("pill tooltips", () => {
   });
 });
 
+// Ctrl/⌘+F brings the reader here (REState); these are the ways back out.
+describe("leaving the search by keyboard", () => {
+  it.each(["ArrowDown", "Enter"])("%s goes to the first card", (key) => {
+    const onLeave = vi.fn(() => true);
+    const { container } = renderBar({ onLeave, search: "tort" });
+    const ev = new KeyboardEvent("keydown", {
+      key,
+      bubbles: true,
+      cancelable: true,
+    });
+    searchBox(container).dispatchEvent(ev);
+    expect(onLeave).toHaveBeenCalledWith("first");
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("leaves the key alone when there is no card to go to", () => {
+    const onLeave = vi.fn(() => false);
+    const { container } = renderBar({ onLeave });
+    const ev = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    searchBox(container).dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it("Escape clears the search first, and goes back to the cards after", () => {
+    const onLeave = vi.fn(() => true);
+    const onSearch = vi.fn();
+    const { container, rerender } = renderBar({
+      onLeave,
+      onSearch,
+      search: "tort",
+    });
+    fireEvent.keyDown(searchBox(container), { key: "Escape" });
+    expect(onSearch).toHaveBeenCalledWith("");
+    expect(onLeave).not.toHaveBeenCalled();
+    rerender(
+      <NavBar
+        navItems={ITEMS}
+        activeSection="judgments"
+        isCollapsed={() => false}
+        search=""
+        onSearch={onSearch}
+        onNavigate={() => {}}
+        onLeave={onLeave}
+      />,
+    );
+    fireEvent.keyDown(searchBox(container), { key: "Escape" });
+    expect(onLeave).toHaveBeenCalledWith("back");
+  });
+
+  it("does nothing mid-composition", () => {
+    const onLeave = vi.fn(() => true);
+    const { container } = renderBar({ onLeave });
+    fireEvent.keyDown(searchBox(container), {
+      key: "Enter",
+      isComposing: true,
+    });
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+});
+
 // Ways around the list and nothing else: the cards' details fold is a setting
 // of how they are drawn, and lives in ☰ → Text panel (AppHeader.test.jsx).
 it.each([true, false])(

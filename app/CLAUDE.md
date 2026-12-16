@@ -967,6 +967,15 @@ Tab stops, and the thirtieth over a hundred presses away.
   or the one before the last (`keep(key, { orNeighbour: true })`), rather
   than to the page. The list holds on to that through a dialog the card
   opened, since the change comes when it closes.
+- **Ctrl/⌘+F goes to the search, once nothing is selected** (REState's key
+  handler, `data-panel-search` on the box): Escape lets go of the selection
+  first. Selected, the key is the browser's find, so the shortcut never pulls
+  the reader out of a card they picked; so it is from inside a field, and
+  where the search is not on screen (full screen, another tab). From the box,
+  ↓ or Enter goes to the first card the search found, and Escape clears the
+  search, then, pressed again, goes back to the card the reader came from —
+  the list's Tab stop (`onLeave` on `NavBar`). Escape is the panel's own
+  there, the browser clearing a search field on it in some and not others.
 - **Enter edits without selecting.** Selection cannot follow the focus, as it
   does in most listboxes: selecting rebuilds the panel around the selection
   and reorders it, so walking with the arrows would reshuffle the list under
