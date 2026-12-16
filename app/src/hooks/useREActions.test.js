@@ -1088,6 +1088,65 @@ describe("handleWithdrawConfirm", () => {
   });
 });
 
+// ─── handleRejectConfirm ──────────────────────────────────────────────────────
+
+// Rejecting an element on the board holds it false — its negation is what the
+// simulation and the scores read — and asks for a reason, as withholding does.
+describe("handleRejectConfirm", () => {
+  it("rejects the element, as one step, with an event and reason", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectRequest("J1"));
+    expect(result.current.rejectingId).toBe("J1");
+    act(() => result.current.handleRejectConfirm("J1", "It proves too much"));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("rejected");
+    expect(el.reason).toBe("It proves too much");
+    expect(el.history).toEqual([
+      { round: 2, type: "rejected", reason: "It proves too much" },
+    ]);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log[0]).toMatchObject({
+      round: 2,
+      findings: "J1 was rejected by the user.",
+      decision: "Rejected",
+    });
+    expect(result.current.rejectingId).toBeNull();
+  });
+
+  it("goes from withheld to rejected, and back to withheld", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleWithdrawConfirm("J1", ""));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    expect(result.current.state.elements[0].status).toBe("rejected");
+    act(() => result.current.handleWithdrawConfirm("J1", ""));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("withdrawn");
+    expect(el.history.map((e) => e.type)).toEqual([
+      "withdrawn",
+      "rejected",
+      "withdrawn",
+    ]);
+  });
+
+  it("is accepted again by reinstating it", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    act(() => result.current.handleReinstateElement("J1"));
+    expect(result.current.state.elements[0].status).toBe("active");
+    expect(result.current.state.log[1].findings).toBe(
+      "J1 was rejected earlier and has been reinstated by the user.",
+    );
+  });
+
+  it("is undone in one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].status).toBe("active");
+    expect(result.current.state.round).toBe(1);
+  });
+});
+
 // ─── handleReinstateRelation ──────────────────────────────────────────────────
 
 describe("handleReinstateRelation", () => {

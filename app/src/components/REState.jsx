@@ -152,9 +152,13 @@ export default function REState({
     handleEditRequest,
     handleWithdrawRequest,
     handleWithdrawConfirm,
+    handleRejectRequest,
+    handleRejectConfirm,
     handleReinstateElement,
     withdrawingId,
     setWithdrawingId,
+    rejectingId,
+    setRejectingId,
     handleWithdrawRelRequest,
     handleReinstateRelation,
     handleDeleteRelationsByArgId,
@@ -260,13 +264,18 @@ export default function REState({
     announce(`${relationName(rel)} revised`);
     return after;
   };
+  // An element's three states, in its card's words: Accept, Withhold, Reject.
   const withdrawElement = (id, reason) => {
     handleWithdrawConfirm(id, reason);
-    announce(`${id} withdrawn`);
+    announce(`${id} withheld`);
+  };
+  const rejectElement = (id, reason) => {
+    handleRejectConfirm(id, reason);
+    announce(`${id} rejected`);
   };
   const reinstateElement = (id) => {
     handleReinstateElement(id);
-    announce(`${id} reinstated`);
+    announce(`${id} accepted`);
   };
   const withdrawRelation = (rel) => {
     handleWithdrawRelRequest(rel);
@@ -565,6 +574,7 @@ export default function REState({
     onReviseRelation: tab === "history" ? null : reviseRelation,
     onReviseArgument: tab === "history" ? null : reviseArgument,
     onWithdrawRequest: handleWithdrawRequest,
+    onRejectRequest: handleRejectRequest,
     onReinstate: reinstateElement,
     onWithdrawRelRequest: withdrawRelation,
     onReinstateRel: reinstateRelation,
@@ -624,6 +634,7 @@ export default function REState({
     // Let the graph offer the same per-element actions as the text tab.
     onEditRequest: handleEditRequest,
     onWithdrawRequest: handleWithdrawRequest,
+    onRejectRequest: handleRejectRequest,
     onReinstate: reinstateElement,
     onAddRelation: handleAddRelation,
     onAddNewArgument: handleAddNewArgument,
@@ -1007,6 +1018,9 @@ export default function REState({
         withdrawingId={withdrawingId}
         onWithdrawConfirm={withdrawElement}
         onWithdrawCancel={() => setWithdrawingId(null)}
+        rejectingId={rejectingId}
+        onRejectConfirm={rejectElement}
+        onRejectCancel={() => setRejectingId(null)}
       />
 
       {notice && state.round === notice.step && (

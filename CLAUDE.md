@@ -80,7 +80,10 @@ its model as an accepted one is. Reject used to be the only alternative and
 meant only "declined", taking no step; files from then hold every declined
 suggestion as rejected and are **left so** — the simulation has always read
 them as negations. Rejected suggestions of relations and arguments are not
-elements and are untouched by this.
+elements and are untouched by this. **On the board, an element's card offers
+the two states it is not in** — Accept, Withhold, Reject — and Withhold and
+Reject ask for a reason (`app/CLAUDE.md`, "Text panel cards"); relations, with
+no negation to hold, keep Withdraw and Reinstate.
 
 ### Relation types
 

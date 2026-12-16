@@ -329,12 +329,25 @@ top-right corner, then a rule and the stats under the statement.
   pointer was not on; under the badge, badge and icons stood about 54px, so
   every one- or two-line card grew to that height. Every statement starts at
   one left edge (`cardGrid`).
-- **They are icons** (`ActionButtons`: pencil, bar, back-arrow), 26px
-  circles in the shape of the assist tabs' Accept/Reject/Modify, named by
-  `aria-label` and tooltip. In words they would cover a third of a narrow
-  panel's line. There is no worded form any more: the graph's pinned card was
-  its last user, and is this card now (below). E2E finds them by role and
-  name, never by text.
+- **They are icons** (`ActionButtons`), 26px circles in the shape of the
+  assist tabs' Accept/Reject/Modify, named by `aria-label` and tooltip. In
+  words they would cover a third of a narrow panel's line. There is no worded
+  form any more: the graph's pinned card was its last user, and is this card
+  now (below). E2E finds them by role and name, never by text.
+- **An element card offers the two states the element is not in**: Revise,
+  then two of ✓ Accept, ⊖ Withhold and ✕ Reject (`stateActionsFor` in
+  `text_panel/elementStates.js`), the assist tabs' three answers drawn as
+  they are there. The three are rethon's (root `CLAUDE.md`, "Three
+  attitudes"): Withhold makes it withdrawn, held neither way; Reject holds
+  it false. **Both ask for a reason** (`WithdrawReasonModal`, its `verb`),
+  shown under the struck-through statement ("Rejected: …"). Accept is in the
+  supports teal's text tone; Withhold and Reject are as quiet as Revise, red
+  being for what cannot be taken back. A relation has no negation, so its
+  card keeps Withdraw and Reinstate. The notices say "J3 withheld", "J3
+  rejected", "J3 accepted"; the log keeps "withdrawn" and "reinstated", the
+  status's and history's own words. **Rejecting an element on the board**
+  (`handleRejectRequest` / `handleRejectConfirm`) is one step, as
+  withholding is.
 - **A node clicked on the graph shows this card.** In analyze mode at wide
   widths the click brings the text panel out beside the graph — out of full
   screen, if it was folded away — where the selection's card heads the list
@@ -402,15 +415,13 @@ top-right corner, then a rule and the stats under the statement.
   (`goTo` in `cardFocus.js`), opening the section folded over it; where the
   card is in no section — hidden by the search, say — it selects the
   element, which puts its card at the top. **Each line carries the
-  element's own Withdraw or Reinstate** (`LineAction`), whichever its card
-  would offer, named with the id ("Withdraw J7") since the card's own
-  Withdraw, for the whole argument, sits a few pixels away. It shows over
+  element's two other states** (`LineAction`), what its card would offer,
+  named with the id ("Withhold J7", "Reject J7") since the card's own
+  Withdraw, for the whole argument, sits a few pixels away. They show over
   the line's end on that line's hover or focus only (`.line-actions` in
   `index.css`) — all lines at once made a column of buttons — and always
-  where there is no hover. Delete or Backspace on the id does the same.
-  Nothing rejects an element already on the board yet: only a suggestion
-  is rejected (held false), as it is offered (root `CLAUDE.md`, "Three
-  attitudes").
+  where there is no hover. On the id, Delete or Backspace and R do what
+  they do on the element's card.
 - **An argument carries one set of actions**, level with its header row:
   revising or withdrawing any premise acts on the whole argument, and buttons
   on every premise row read as though one could be revised alone. A joint
@@ -931,7 +942,7 @@ relation and an element, walk the cards, open Revise, Tab, Escape.
 arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
 Home/End from card to card, Page Down/Up from section to section. On a card, **Enter** (or F2) opens its statement —
 a relation's editor at its explanation, an argument's at its first premise —
-for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. **Delete** (or Backspace) withdraws or reinstates. A card's own
+for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. **Delete** (or Backspace) withdraws or reinstates — on an element, withholds or accepts — and **R** rejects an element, or accepts it again. A card's own
 controls are tabbed to from that card only. Each card had been four or five
 Tab stops, and the thirtieth over a hundred presses away.
 
@@ -958,11 +969,14 @@ Tab stops, and the thirtieth over a hundred presses away.
   the rest — which were bare headings over cards until then, and are now
   wrapped like the type sections, their sticky headings with them.
 - **Delete or Backspace is the card's Withdraw or Reinstate button**
-  (`onRemove` in `cardKeyDown`), whichever the card shows: an element's
-  withdrawal asks for its reason in the same dialog, a relation's or an
-  argument's is made at once (the whole argument), and the undo notice comes
-  as it does for the buttons. Backspace because a Mac keyboard's Delete key
-  sends it. Only on the card itself, so a field or an open editor keeps both
+  (`onRemove` in `cardKeyDown`), whichever the card shows — on an element's
+  card, Withhold or Accept, a rejected one being accepted: an element's
+  asks for its reason in the same dialog, a relation's or an argument's is
+  made at once (the whole argument), and the undo notice comes as it does
+  for the buttons. Backspace because a Mac keyboard's Delete key sends it.
+  **R rejects an element**, through the same dialog, **or accepts it again
+  if it is rejected** (`onReject`, `stateKeysFor` in `elementStates.js`);
+  not with Ctrl, ⌘ or Alt, Ctrl/⌘+R being the browser's reload. Only on the card itself, so a field or an open editor keeps both
   keys. **Where that takes the card out of the list** — withdrawn items
   hidden from the legend — the focus goes to the card that was next to it,
   or the one before the last (`keep(key, { orNeighbour: true })`), rather

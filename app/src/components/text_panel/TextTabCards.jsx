@@ -47,6 +47,7 @@ import {
   useCardFocusList,
 } from "./cardFocus.js";
 import { clickCaret } from "./caretOffset.js";
+import { stateActionsFor, stateKeysFor } from "./elementStates.js";
 import { ArgumentEditor } from "./ArgumentEditor.jsx";
 import { RelationEditor } from "./RelationEditor.jsx";
 import { drawsEditor } from "./cardEditing.js";
@@ -426,6 +427,7 @@ export function ElementCard({ e, dim, framed = true }) {
     onReviseText,
     onSetConfidence,
     onWithdrawRequest,
+    onRejectRequest,
     onReinstate,
     onSelect,
     badgeColor,
@@ -450,6 +452,13 @@ export function ElementCard({ e, dim, framed = true }) {
   const isW = e.status === "withdrawn";
   const isR = e.status === "rejected";
   const isActive = e.status === "active" || e.status === "revised";
+  // Its three states (elementStates.js): the card offers the other two, and
+  // its keys move between them. Withhold and Reject ask for a reason first.
+  const ways = {
+    accept: () => onReinstate(e.id),
+    withhold: () => onWithdrawRequest(e.id),
+    reject: onRejectRequest ? () => onRejectRequest(e.id) : null,
+  };
   const withdrawalDelta =
     isActive && withdrawalDeltas ? (withdrawalDeltas[e.id] ?? null) : null;
   const color = badgeColor(e.id);
@@ -486,9 +495,7 @@ export function ElementCard({ e, dim, framed = true }) {
           list,
           onSelect: () => onSelect((prev) => (prev === e.id ? null : e.id)),
           onEdit: () => editRef.current?.open(),
-          // As its buttons: Withdraw asks for a reason first.
-          onRemove: () =>
-            isW || isR ? onReinstate(e.id) : onWithdrawRequest(e.id),
+          ...stateKeysFor(e.status, ways),
         })
       }
       onClick={(ev) => cardClick(ev, { cardKey: key, list })}
@@ -534,17 +541,16 @@ export function ElementCard({ e, dim, framed = true }) {
             while it is actually withdrawn. Above the rule rather than in the
             details, since it is the prose explaining the struck-through claim
             it sits under. */}
-        {isW && e.reason && (
+        {(isW || isR) && e.reason && (
           <div style={{ ...META_LABEL_STYLE, color: C.dim }}>
-            Withdrawn: {e.reason}
+            {isR ? "Rejected" : "Withdrawn"}: {e.reason}
           </div>
         )}
       </div>
       <CardActions fade>
         <ActionButtons
           onRevise={() => onEditRequest(e.id)}
-          onWithdraw={!isW && !isR ? () => onWithdrawRequest(e.id) : null}
-          onReinstate={isW || isR ? () => onReinstate(e.id) : null}
+          {...stateActionsFor(e.status, ways)}
         />
       </CardActions>
       {/* Always rendered, hidden with `display` rather than unmounted: a folded
@@ -806,8 +812,14 @@ function LinkBody({
   details,
   editor,
 }) {
-  const { state, badgeColor, search, onWithdrawRequest, onReinstate } =
-    useContext(Ctx);
+  const {
+    state,
+    badgeColor,
+    search,
+    onWithdrawRequest,
+    onRejectRequest,
+    onReinstate,
+  } = useContext(Ctx);
   return (
     <div style={{ minWidth: 0 }}>
       <div
@@ -851,7 +863,7 @@ function LinkBody({
               return (
                 <Fragment key={id}>
                   <SentenceId el={el} color={badgeColor(id)} />
-                  {/* The line's own Withdraw or Reinstate sits over its end,
+                  {/* The element's two other states sit over the line's end,
                       outside the wording a click opens. */}
                   <span
                     className="card-sentence"
@@ -879,9 +891,11 @@ function LinkBody({
                     </span>
                     <LineAction
                       id={id}
-                      setAside={setAside(el)}
-                      onWithdraw={() => onWithdrawRequest(id)}
-                      onReinstate={() => onReinstate(id)}
+                      {...stateActionsFor(el.status, {
+                        accept: () => onReinstate(id),
+                        withhold: () => onWithdrawRequest(id),
+                        reject: onRejectRequest && (() => onRejectRequest(id)),
+                      })}
                     />
                   </span>
                 </Fragment>
@@ -895,9 +909,6 @@ function LinkBody({
     </div>
   );
 }
-
-/** Withdrawn or rejected: what an element's card offers Reinstate for. */
-const setAside = (el) => el.status === "withdrawn" || el.status === "rejected";
 
 /** The section an element's card is in, while nothing is selected. */
 const SECTION_OF = {
@@ -914,11 +925,12 @@ const SECTION_OF = {
  * the search, say — selects the element, which puts its card at the top. The
  * focus goes with it, so Enter, Space and Delete act on that card next.
  *
- * Delete or Backspace on the id is the line's Withdraw or Reinstate, as on
- * the element's own card.
+ * Delete or Backspace on the id withholds or accepts the element, and R
+ * rejects it or accepts it again, as on the element's own card.
  */
 function SentenceId({ el, color }) {
-  const { onSelect, onWithdrawRequest, onReinstate } = useContext(Ctx);
+  const { onSelect, onWithdrawRequest, onRejectRequest, onReinstate } =
+    useContext(Ctx);
   const list = useCardFocusList();
   const key = cardKey.element(el.id);
   const go = () => {
@@ -933,11 +945,24 @@ function SentenceId({ el, color }) {
       aria-label={`Go to ${el.id}`}
       onClick={go}
       onKeyDown={(ev) => {
-        if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+        const keys = stateKeysFor(el.status, {
+          accept: () => onReinstate(el.id),
+          withhold: () => onWithdrawRequest(el.id),
+          reject: onRejectRequest && (() => onRejectRequest(el.id)),
+        });
+        const act =
+          ev.key === "Delete" || ev.key === "Backspace"
+            ? keys.onRemove
+            : ev.key.toLowerCase() === "r" &&
+                !ev.ctrlKey &&
+                !ev.metaKey &&
+                !ev.altKey
+              ? keys.onReject
+              : null;
+        if (!act) return;
         ev.preventDefault();
         ev.stopPropagation();
-        if (setAside(el)) onReinstate(el.id);
-        else onWithdrawRequest(el.id);
+        act();
       }}
       style={{
         background: "none",

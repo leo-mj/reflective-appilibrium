@@ -91,6 +91,18 @@ def test_judgments_prompt_shows_rejected_elements():
     assert "rejected" in prompt.lower()
 
 
+def test_judgments_prompt_allows_a_rejected_judgment_back_with_a_reason():
+    # A rejected judgment is held false. Offered again where the user's own
+    # elements speak for it, it exposes an inconsistency in their position, so
+    # the prompt must not rule it out — only a repeat with no reason.
+    prompt = build_judgments_prompt("t", [el("J2", status="rejected")], [])
+    guidelines = prompt.split("Guidelines:")[1]
+    assert "A rejected judgment may be offered again" in guidelines
+    assert "give a reason to hold it" in guidelines
+    assert "already present or withdrawn" in guidelines
+    assert "present, withdrawn, or rejected" not in guidelines
+
+
 def test_judgments_prompt_marks_empty_log_section():
     # A non-empty log whose entries all lack findings must still render "(none)":
     # the fallback has to test the joined text, not the source list.

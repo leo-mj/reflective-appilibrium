@@ -302,20 +302,21 @@ export async function analyzeCounts(page) {
 }
 
 /**
- * Withdraw the first element on the list, confirming the reason modal.
+ * Withhold the first element on the list — it becomes withdrawn — confirming
+ * the reason modal. Pass `"Reject"` to reject it instead, through the same
+ * modal.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string} [reason]
+ * @param {"Withhold"|"Reject"} [verb]
  */
-export async function withdrawFirst(page, reason = "") {
-  await page.getByRole("button", { name: "Withdraw", exact: true }).first().click();
-  const reasonBox = page.locator(
-    'textarea[placeholder*="Reason for withdrawal"]',
-  );
+export async function withdrawFirst(page, reason = "", verb = "Withhold") {
+  await page.getByRole("button", { name: verb, exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  const reasonBox = dialog.getByRole("textbox", { name: "Reason (optional)" });
   await expect(reasonBox).toBeVisible();
   if (reason) await reasonBox.fill(reason);
-  // The modal renders last in the DOM, so its confirm is the last match.
-  await page.getByRole("button", { name: "Withdraw", exact: true }).last().click();
+  await dialog.getByRole("button", { name: verb, exact: true }).click();
   await expect(reasonBox).toBeHidden();
 }
 

@@ -383,6 +383,26 @@ describe("asOfRound", () => {
     expect(asOfRound(el, 3).status).toBe("rejected");
     expect(asOfRound(el, 6).status).toBe("active");
   });
+
+  // Rejected from its card, an element carries a reason as a withdrawal does,
+  // and playback shows it while the rejection stands.
+  it("shows a rejection's reason while it stands", () => {
+    const el = {
+      id: "J3",
+      text: "x",
+      status: "withdrawn",
+      reason: "unsure",
+      history: [
+        { round: 2, type: "rejected", reason: "proves too much" },
+        { round: 5, type: "withdrawn", reason: "unsure" },
+      ],
+    };
+    expect(asOfRound(el, 3)).toMatchObject({
+      status: "rejected",
+      reason: "proves too much",
+    });
+    expect(asOfRound(el, 5)).toBe(el);
+  });
 });
 
 // ─── linkableElements ─────────────────────────────────────────────────────────

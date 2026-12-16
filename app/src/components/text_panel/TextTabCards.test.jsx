@@ -26,6 +26,7 @@ const CTX = {
   onSelectRel: () => {},
   onEditRequest: () => {},
   onWithdrawRequest: () => {},
+  onRejectRequest: () => {},
   onWithdrawRelRequest: () => {},
   onReinstate: () => {},
   onReinstateRel: () => {},
@@ -382,11 +383,16 @@ describe("ElementCard metadata order", () => {
     expect(container.textContent).not.toContain("Withdrawn: Too broad");
   });
 
-  it("offers reinstate rather than withdraw when out of play", () => {
-    const onReinstate = vi.fn();
+  // An element is accepted, withheld (withdrawn) or rejected (held false), as
+  // rethon reads it, and its card offers the two states it is not in.
+  it.each([
+    ["active", ["Revise", "Withhold", "Reject"]],
+    ["revised", ["Revise", "Withhold", "Reject"]],
+    ["withdrawn", ["Revise", "Accept", "Reject"]],
+    ["rejected", ["Revise", "Accept", "Withhold"]],
+  ])("offers a %s element its two other states", (status, expected) => {
     const { container } = renderIn(
-      <ElementCard e={el({ status: "rejected" })} dim={false} />,
-      { onReinstate },
+      <ElementCard e={el({ status })} dim={false} />,
     );
     // Scoped to the action group: the card's id badge is a button too, and it
     // is not one of the actions this is about. The card is a group itself.
@@ -394,7 +400,99 @@ describe("ElementCard metadata order", () => {
     const labels = [...actions.querySelectorAll("button")].map((b) =>
       b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["Revise", "Reinstate"]);
+    expect(labels).toEqual(expected);
+  });
+
+  it("sends each state to its handler", () => {
+    const onReinstate = vi.fn();
+    const onWithdrawRequest = vi.fn();
+    const onRejectRequest = vi.fn();
+    const handlers = { onReinstate, onWithdrawRequest, onRejectRequest };
+    const held = renderIn(<ElementCard e={el()} dim={false} />, handlers);
+    fireEvent.click(held.getByRole("button", { name: "Withhold" }));
+    fireEvent.click(held.getByRole("button", { name: "Reject" }));
+    held.unmount();
+    const rejected = renderIn(
+      <ElementCard e={el({ status: "rejected" })} dim={false} />,
+      handlers,
+    );
+    fireEvent.click(rejected.getByRole("button", { name: "Accept" }));
+    fireEvent.click(rejected.getByRole("button", { name: "Withhold" }));
+    expect(onWithdrawRequest.mock.calls).toEqual([["J1"], ["J1"]]);
+    expect(onRejectRequest).toHaveBeenCalledWith("J1");
+    expect(onReinstate).toHaveBeenCalledWith("J1");
+  });
+
+  it("offers no Reject where nothing can reject", () => {
+    const { container } = renderIn(<ElementCard e={el()} dim={false} />, {
+      onRejectRequest: undefined,
+    });
+    const actions = container.querySelector('[data-card-key] [role="group"]');
+    const labels = [...actions.querySelectorAll("button")].map((b) =>
+      b.getAttribute("aria-label"),
+    );
+    expect(labels).toEqual(["Revise", "Withhold"]);
+  });
+
+  it("strikes through a rejected element and shows its reason", () => {
+    const { container } = renderIn(
+      <ElementCard
+        e={el({ status: "rejected", reason: "It proves too much" })}
+        dim={false}
+      />,
+    );
+    expect(container.textContent).toContain("Rejected: It proves too much");
+  });
+});
+
+// ─── The keys between the three states ────────────────────────────────────────
+
+describe("an element card's keys", () => {
+  function press(status, key) {
+    const handlers = {
+      onReinstate: vi.fn(),
+      onWithdrawRequest: vi.fn(),
+      onRejectRequest: vi.fn(),
+    };
+    const { container } = renderIn(
+      <ElementCard e={el({ status })} dim={false} />,
+      handlers,
+    );
+    fireEvent.keyDown(container.querySelector('[data-card-key="el:J1"]'), {
+      key,
+    });
+    return handlers;
+  }
+
+  it.each([
+    ["active", "Delete", "onWithdrawRequest"],
+    ["withdrawn", "Delete", "onReinstate"],
+    ["rejected", "Delete", "onReinstate"],
+    ["active", "r", "onRejectRequest"],
+    ["withdrawn", "R", "onRejectRequest"],
+    ["rejected", "r", "onReinstate"],
+  ])("on a %s element, %s calls %s", (status, key, called) => {
+    const handlers = press(status, key);
+    for (const [name, fn] of Object.entries(handlers)) {
+      if (name === called) expect(fn).toHaveBeenCalledWith("J1");
+      else expect(fn).not.toHaveBeenCalled();
+    }
+  });
+
+  it("leaves Ctrl/⌘+R to the browser", () => {
+    const handlers = {
+      onReinstate: vi.fn(),
+      onWithdrawRequest: vi.fn(),
+      onRejectRequest: vi.fn(),
+    };
+    const { container } = renderIn(
+      <ElementCard e={el()} dim={false} />,
+      handlers,
+    );
+    const card = container.querySelector('[data-card-key="el:J1"]');
+    fireEvent.keyDown(card, { key: "r", ctrlKey: true });
+    fireEvent.keyDown(card, { key: "r", metaKey: true });
+    expect(handlers.onRejectRequest).not.toHaveBeenCalled();
   });
 });
 
@@ -1523,21 +1621,36 @@ describe("an argument card's lines", () => {
     expect(onSelect.mock.calls[0][0]()).toBe("J10");
   });
 
-  it("withdraws or reinstates one element from its line, not the argument", () => {
+  it("moves one element between its states from its line, not the argument", () => {
     const onWithdrawRequest = vi.fn();
+    const onRejectRequest = vi.fn();
     const onReinstate = vi.fn();
     const onWithdrawRelRequest = vi.fn();
     const { getByRole, queryByRole } = show({
       onWithdrawRequest,
+      onRejectRequest,
       onReinstate,
       onWithdrawRelRequest,
     });
-    fireEvent.click(getByRole("button", { name: "Withdraw J7" }));
+    fireEvent.click(getByRole("button", { name: "Withhold J7" }));
     expect(onWithdrawRequest).toHaveBeenCalledWith("J7");
-    // P6 is withdrawn: its line offers to bring it back instead.
-    expect(queryByRole("button", { name: "Withdraw P6" })).toBeNull();
-    fireEvent.click(getByRole("button", { name: "Reinstate P6" }));
+    fireEvent.click(getByRole("button", { name: "Reject J7" }));
+    expect(onRejectRequest).toHaveBeenCalledWith("J7");
+    expect(queryByRole("button", { name: "Accept J7" })).toBeNull();
+    // P6 is withheld: its line offers the other two.
+    expect(queryByRole("button", { name: "Withhold P6" })).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Accept P6" }));
     expect(onReinstate).toHaveBeenCalledWith("P6");
+    expect(getByRole("button", { name: "Reject P6" })).toBeTruthy();
+    expect(onWithdrawRelRequest).not.toHaveBeenCalled();
+  });
+
+  it("takes R on an id for that element", () => {
+    const onRejectRequest = vi.fn();
+    const onWithdrawRelRequest = vi.fn();
+    const { getByRole } = show({ onRejectRequest, onWithdrawRelRequest });
+    fireEvent.keyDown(getByRole("button", { name: "Go to J7" }), { key: "r" });
+    expect(onRejectRequest).toHaveBeenCalledWith("J7");
     expect(onWithdrawRelRequest).not.toHaveBeenCalled();
   });
 
@@ -1569,7 +1682,7 @@ describe("an argument card's lines", () => {
       onWithdrawRequest,
     });
     expect(getByRole("button", { name: "Go to J10" })).toBeTruthy();
-    fireEvent.click(getByRole("button", { name: "Withdraw J10" }));
+    fireEvent.click(getByRole("button", { name: "Withhold J10" }));
     expect(onWithdrawRequest).toHaveBeenCalledWith("J10");
   });
 });

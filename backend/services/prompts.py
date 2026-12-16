@@ -207,7 +207,9 @@ def build_judgments_prompt(
     A rejected element is one the user holds false — its negation, as rethon
     reads it — and a withdrawn one is held neither way: given up, or a
     suggestion the user withheld judgment on. Omitting either makes the model
-    offer them again.
+    offer them again. A rejected judgment may still be offered where the
+    user's active elements speak for it: holding it false while holding what
+    supports it is an inconsistency the user would want shown.
     Only the five most recent log entries are included to stay within token limits.
     """
     active = [e for e in elements if e.status not in {"withdrawn", "rejected"}]
@@ -262,9 +264,12 @@ Guidelines:
 - Target gaps: aspects of the topic the existing judgments do not yet address.
 - Vary the angle: use cases from different ethical traditions, edge cases, \
 near-miss scenarios, or analogies from other domains.
-- Do not re-elicit judgments already present, withdrawn, or rejected, in any \
-rephrasing. A rejected element's negation is already the user's judgment, so do \
-not offer that either.
+- Do not re-elicit judgments already present or withdrawn, in any rephrasing, \
+nor the negation of a rejected one, which the user already holds.
+- A rejected judgment may be offered again, in its own words, where the user's \
+active elements give a reason to hold it: that exposes a tension in their \
+position, which is worth their seeing. Frame the question so that the reason is \
+visible. Do not offer one again without such a reason.
 - Keep questions concise (1–2 sentences) and concrete.
 - Each position should be a stand-alone moral verdict (not a rephrasing of the question).
 - Positions within one question should be mutually exclusive — a user should be \

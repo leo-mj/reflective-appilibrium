@@ -51,6 +51,7 @@ export function useElementActions({
 }) {
   const [editingEl, setEditingEl] = useState(null);
   const [withdrawingId, setWithdrawingId] = useState(null);
+  const [rejectingId, setRejectingId] = useState(null);
 
   /**
    * Opens the revise modal on an element.
@@ -209,7 +210,16 @@ export function useElementActions({
     setWithdrawingId(elementId);
   };
 
-  const handleWithdrawConfirm = (elementId, reason) => {
+  /**
+   * Sets an element aside, as one step: withdrawn — held neither way, which
+   * its card calls Withhold — or rejected, held false. Either from any other
+   * state, each with the reason its dialog asked for.
+   *
+   * @param {string} elementId
+   * @param {string} [reason]
+   * @param {"withdrawn"|"rejected"} status
+   */
+  const setAsideElement = (elementId, reason, status) => {
     const newRound = state.round + 1;
     mutate((prev) => ({
       ...prev,
@@ -218,8 +228,12 @@ export function useElementActions({
         e.id === elementId
           ? {
               ...e,
-              status: "withdrawn",
-              history: withEvent(e, { round: newRound, type: "withdrawn", reason: reason ?? "" }),
+              status,
+              history: withEvent(e, {
+                round: newRound,
+                type: status,
+                reason: reason ?? "",
+              }),
               reason: reason ?? "",
               previousText: undefined,
               revisedRound: undefined,
@@ -230,14 +244,29 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId} was withdrawn by the user.`,
-          "Withdrawn",
-          `${elementId}: status → withdrawn`,
+          `${elementId} was ${status} by the user.`,
+          status === "rejected" ? "Rejected" : "Withdrawn",
+          `${elementId}: status → ${status}`,
         ),
       ],
     }));
-    setWithdrawingId(null);
     if (selected === elementId) setSelected(null);
+  };
+
+  const handleWithdrawConfirm = (elementId, reason) => {
+    setAsideElement(elementId, reason, "withdrawn");
+    setWithdrawingId(null);
+  };
+
+  /** Opens the reason dialog for rejecting an element on the board. */
+  const handleRejectRequest = (elementId) => {
+    setRejectingId(elementId);
+  };
+
+  /** Rejects an element on the board: held false, its negation held. */
+  const handleRejectConfirm = (elementId, reason) => {
+    setAsideElement(elementId, reason, "rejected");
+    setRejectingId(null);
   };
 
   const handleAddElement = (formData) => {
@@ -435,12 +464,16 @@ export function useElementActions({
     setEditingEl,
     withdrawingId,
     setWithdrawingId,
+    rejectingId,
+    setRejectingId,
     handleEditRequest,
     handleEditSave,
     handleReviseElementText,
     handleSetConfidence,
     handleWithdrawRequest,
     handleWithdrawConfirm,
+    handleRejectRequest,
+    handleRejectConfirm,
     handleReinstateElement,
     handleAddElement,
     handleRejectElements,

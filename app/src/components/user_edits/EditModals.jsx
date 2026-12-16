@@ -1,5 +1,6 @@
 /**
- * @fileoverview Overlay modals for editing elements and confirming withdrawal.
+ * @fileoverview Overlay modals for editing elements and confirming that one is
+ * withheld or rejected.
  * Relations and arguments are revised on their own cards
  * (`text_panel/RelationEditor.jsx`, `text_panel/ArgumentEditor.jsx`).
  * @module components/user_edits/EditModals
@@ -16,6 +17,9 @@ export function EditModals({
   withdrawingId,
   onWithdrawConfirm,
   onWithdrawCancel,
+  rejectingId,
+  onRejectConfirm,
+  onRejectCancel,
 }) {
   return (
     <>
@@ -32,6 +36,14 @@ export function EditModals({
           elementId={withdrawingId}
           onConfirm={(reason) => onWithdrawConfirm(withdrawingId, reason)}
           onCancel={onWithdrawCancel}
+        />
+      )}
+      {rejectingId && (
+        <WithdrawReasonModal
+          elementId={rejectingId}
+          verb="reject"
+          onConfirm={(reason) => onRejectConfirm(rejectingId, reason)}
+          onCancel={onRejectCancel}
         />
       )}
     </>

@@ -31,8 +31,9 @@ import { panelCovers } from "../../utils/textTabHelpers.js";
  * @param {Object|null}      [props.weights]
  * @param {function}         props.onSelect
  * @param {function}         [props.onEditRequest]
- * @param {function}         [props.onWithdrawRequest]
- * @param {function}         [props.onReinstate]
+ * @param {function}         [props.onWithdrawRequest] - Withhold.
+ * @param {function}         [props.onRejectRequest] - Reject.
+ * @param {function}         [props.onReinstate] - Accept.
  * @param {function}         [props.onReviseText] - `(id, text)`, from a click
  *   into the statement. Unlike the other actions it leaves the card open: the
  *   rewording is made on the card, which then shows it.
@@ -50,6 +51,7 @@ export function PinnedElementCard({
   onSelect,
   onEditRequest,
   onWithdrawRequest,
+  onRejectRequest,
   onReinstate,
   onReviseText = null,
   onSetConfidence = null,
@@ -84,6 +86,7 @@ export function PinnedElementCard({
         onSelectRel: () => {},
         onEditRequest: then(onEditRequest),
         onWithdrawRequest: then(onWithdrawRequest),
+        onRejectRequest: onRejectRequest && then(onRejectRequest),
         onReinstate: then(onReinstate),
         onReviseText,
         onSetConfidence,

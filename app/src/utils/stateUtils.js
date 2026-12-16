@@ -110,7 +110,10 @@ function foldHistory(item, round) {
         reason = ev.reason;
         break;
       case "rejected":
+        // Rejected from its card carries a reason, as a withdrawal does; a
+        // suggestion rejected as it was offered carries none.
         status = "rejected";
+        reason = ev.reason;
         break;
       case "reinstated":
         status = revised ? "revised" : "active";

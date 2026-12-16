@@ -178,6 +178,7 @@ export function Graph({
   onAddRelation,
   onEditRequest,
   onWithdrawRequest,
+  onRejectRequest,
   onReinstate,
   onCtrlChainSelect,
   onCreateGroup,
@@ -708,6 +709,7 @@ export function Graph({
               onSelect={onSelect}
               onEditRequest={onEditRequest}
               onWithdrawRequest={onWithdrawRequest}
+              onRejectRequest={onRejectRequest}
               onReinstate={onReinstate}
               onReviseText={onReviseText}
               onSetConfidence={onSetConfidence}
@@ -844,7 +846,7 @@ export function Graph({
             // A card's hover grows it rather than opening the hover card over
             // it: the wording is the card, and a second box repeating it was
             // the clutter. The details the hover card also carried are on the
-            // one a click pins, beside Revise and Withdraw.
+            // one a click pins, beside its Revise and the rest.
             growth.hoverFor(el),
           ),
         )}

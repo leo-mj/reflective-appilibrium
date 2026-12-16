@@ -102,6 +102,7 @@ function Harness({
   hideNonEntailsRels = false,
   onEditRequest = () => {},
   onWithdrawRequest = () => {},
+  onRejectRequest = () => {},
   onReinstate = () => {},
   onCreateGroup = () => {},
   onToggleGroup = () => {},
@@ -138,6 +139,7 @@ function Harness({
       onAddRelation={onAddRelation}
       onEditRequest={onEditRequest}
       onWithdrawRequest={onWithdrawRequest}
+      onRejectRequest={onRejectRequest}
       onReinstate={onReinstate}
       // Suppresses auto-fit, which would otherwise pan and zoom the view and
       // put the nodes somewhere other than their simulation coordinates.
@@ -452,7 +454,7 @@ describe("clicking a node pins its tooltip", () => {
     const pinned = card();
     expect(pinned).toBeDefined();
     expect(pinned.textContent).toContain("J1");
-    expect(actions()).toEqual(["Revise", "Withdraw"]);
+    expect(actions()).toEqual(["Revise", "Withhold", "Reject"]);
   });
 
   it("shows the statement for a node", () => {
@@ -505,10 +507,10 @@ describe("clicking a node pins its tooltip", () => {
     expect(slot().style.left).toBe(before);
   });
 
-  it("offers reinstate instead for an element out of play", () => {
+  it("offers a withheld element its two other states", () => {
     const { svg } = setup();
     clickNode(svg, "J2"); // withdrawn
-    expect(actions()).toEqual(["Revise", "Reinstate"]);
+    expect(actions()).toEqual(["Revise", "Accept", "Reject"]);
   });
 
   // Selecting an element shows the same thing wherever it is selected from:
@@ -577,8 +579,17 @@ describe("clicking a node pins its tooltip", () => {
     const onWithdrawRequest = vi.fn();
     const { svg } = setup({ onWithdrawRequest });
     clickNode(svg, "J1");
-    fireEvent.click(card().querySelector('[aria-label="Withdraw"]'));
+    fireEvent.click(card().querySelector('[aria-label="Withhold"]'));
     expect(onWithdrawRequest).toHaveBeenCalledWith("J1");
+    expect(card()).toBeUndefined();
+  });
+
+  it("rejects from the pinned card too, and closes", () => {
+    const onRejectRequest = vi.fn();
+    const { svg } = setup({ onRejectRequest });
+    clickNode(svg, "J1");
+    fireEvent.click(card().querySelector('[aria-label="Reject"]'));
+    expect(onRejectRequest).toHaveBeenCalledWith("J1");
     expect(card()).toBeUndefined();
   });
 

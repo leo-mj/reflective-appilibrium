@@ -13,7 +13,13 @@ import {
   ICON_BTN_STYLE,
   META_FONT_SIZE,
 } from "../../constants/textTabStyles.js";
-import { EditIcon, RevertIcon, WithdrawIcon } from "../Icons.jsx";
+import {
+  CheckIcon,
+  EditIcon,
+  RevertIcon,
+  WithdrawIcon,
+  XIcon,
+} from "../Icons.jsx";
 import { Ctx } from "./TextTabContext.js";
 import { Tooltip } from "../Tooltip.jsx";
 import { cardKey, cardKeyDown, useCardFocusList } from "./cardFocus.js";
@@ -640,8 +646,14 @@ export function HistoryRoundBanner({ historyView }) {
 // ─── Action buttons ───────────────────────────────────────────────────────────
 
 /**
- * Revise, and Withdraw or Reinstate — the only way to withdraw and reinstate,
- * so which of them appears decides whether an item set aside can come back.
+ * Revise, and the ways out of the state the item is in — the only way to
+ * change it, so which of them appear decides where an item can go.
+ *
+ * An element is in one of three states, as rethon reads them — accepted,
+ * withheld (withdrawn: held neither way) or rejected (held false) — and its
+ * card offers the other two: `onAccept`, `onWithhold`, `onReject`, in that
+ * order, whichever are given. A relation has no negation to hold, so it is
+ * withdrawn or reinstated: `onWithdraw`, `onReinstate`.
  *
  * Icons in circles, named by `aria-label` and tooltip (see
  * {@link module:constants/textTabStyles.ICON_BTN_STYLE}). There was a worded
@@ -651,6 +663,9 @@ export function HistoryRoundBanner({ historyView }) {
  * @param {Object}    props
  * @param {Function} [props.onRevise] - Absent where the item cannot be
  *   revised from here: an argument on History's past steps.
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
  * @param {Function} [props.onWithdraw]
  * @param {Function} [props.onReinstate]
  * @param {string}   [props.label] - The group's name, for a screen reader:
@@ -658,6 +673,9 @@ export function HistoryRoundBanner({ historyView }) {
  */
 export function ActionButtons({
   onRevise,
+  onAccept,
+  onWithhold,
+  onReject,
   onWithdraw,
   onReinstate,
   label = "Item actions",
@@ -675,6 +693,11 @@ export function ActionButtons({
           <EditIcon size="11px" />
         </IconAction>
       )}
+      <StateActions
+        onAccept={onAccept}
+        onWithhold={onWithhold}
+        onReject={onReject}
+      />
       {onWithdraw && (
         // As quiet as Revise: the icons tell the two apart, and a louder
         // Withdraw on every card drew the eye to the one action that takes an
@@ -738,21 +761,62 @@ export function CardActions({ top = 0, fade = false, children }) {
 }
 
 /**
- * One element's Withdraw or Reinstate, on its own line of an argument's or a
- * relation's card — whichever the element's own card would offer. Over the
- * end of the line, faded in as the card's actions are over the end of the
- * first, but shown only on the line under the pointer or with the focus in
- * it (`.line-actions` in index.css): on every line at once, a card of four
+ * The two states an element is not in, as icons: ✓ Accept, ⊖ Withhold, ✕
+ * Reject, in that order, whichever are given — the assist tabs' three answers
+ * to a suggestion, drawn as they are there. Accept in the supports teal's
+ * text tone, as Reinstate was; Withhold and Reject as quiet as Revise, red
+ * being kept for what cannot be taken back, which neither is.
+ *
+ * @param {Object}    props
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
+ * @param {string}   [props.of] - The element's id, named after the verb where
+ *   the button stands on a line of another card ("Reject J7").
+ */
+function StateActions({ onAccept, onWithhold, onReject, of }) {
+  const name = (verb) => (of ? `${verb} ${of}` : verb);
+  return (
+    <>
+      {onAccept && (
+        <IconAction
+          name={name("Accept")}
+          onClick={onAccept}
+          style={{ borderColor: C.supportsText, color: C.supportsText }}
+        >
+          <CheckIcon size="11px" />
+        </IconAction>
+      )}
+      {onWithhold && (
+        <IconAction name={name("Withhold")} onClick={onWithhold}>
+          <WithdrawIcon size="12px" />
+        </IconAction>
+      )}
+      {onReject && (
+        <IconAction name={name("Reject")} onClick={onReject}>
+          <XIcon size="11px" />
+        </IconAction>
+      )}
+    </>
+  );
+}
+
+/**
+ * One element's two other states, on its own line of an argument's or a
+ * relation's card — what the element's own card would offer. Over the end
+ * of the line, faded in as the card's actions are over the end of the first,
+ * but shown only on the line under the pointer or with the focus in it
+ * (`.line-actions` in index.css): on every line at once, a card of four
  * premises was a column of buttons. Named with the id, since the card's own
  * Withdraw, for the whole argument, is a press away.
  *
- * @param {Object}   props
- * @param {string}   props.id
- * @param {boolean}  props.setAside - Withdrawn or rejected.
- * @param {function} props.onWithdraw
- * @param {function} props.onReinstate
+ * @param {Object}    props
+ * @param {string}    props.id
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
  */
-export function LineAction({ id, setAside, onWithdraw, onReinstate }) {
+export function LineAction({ id, onAccept, onWithhold, onReject }) {
   return (
     <div
       className="line-actions"
@@ -760,23 +824,18 @@ export function LineAction({ id, setAside, onWithdraw, onReinstate }) {
         position: "absolute",
         top: 0,
         right: 0,
+        display: "flex",
+        gap: 6,
         paddingLeft: 18,
         background: `linear-gradient(to right, transparent, ${C.bg} 16px)`,
       }}
     >
-      {setAside ? (
-        <IconAction
-          name={`Reinstate ${id}`}
-          onClick={onReinstate}
-          style={{ borderColor: C.supportsText, color: C.supportsText }}
-        >
-          <RevertIcon size="11px" />
-        </IconAction>
-      ) : (
-        <IconAction name={`Withdraw ${id}`} onClick={onWithdraw}>
-          <WithdrawIcon size="12px" />
-        </IconAction>
-      )}
+      <StateActions
+        of={id}
+        onAccept={onAccept}
+        onWithhold={onWithhold}
+        onReject={onReject}
+      />
     </div>
   );
 }

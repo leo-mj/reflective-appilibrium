@@ -410,12 +410,15 @@ export function cardClick(ev, { cardKey: key, list }) {
  * @param {function} card.onSelect - Space.
  * @param {function} [card.onEdit] - Enter or F2: opens its text.
  * @param {function} [card.onRemove] - Delete or Backspace: what its Withdraw
- *   or Reinstate button does — whichever the card offers.
+ *   or Reinstate button does — whichever the card offers; on an element's,
+ *   Withhold or Accept.
+ * @param {function} [card.onReject] - R, on an element's: Reject, or Accept
+ *   where it is rejected (`stateKeysFor` in elementStates.js).
  * @param {{ keep: function }|null} card.list - From `useCardFocusList`.
  */
 export function cardKeyDown(
   ev,
-  { cardKey: key, onSelect, onEdit, onRemove, list },
+  { cardKey: key, onSelect, onEdit, onRemove, onReject, list },
 ) {
   // A press on a select button inside the card selects too, and the panel
   // rebuilds under it just the same: the focus comes back to the card.
@@ -440,5 +443,16 @@ export function cardKeyDown(
     ev.preventDefault();
     list?.keep(key, { orNeighbour: true });
     onRemove();
+  } else if (
+    ev.key.toLowerCase() === "r" &&
+    !ev.ctrlKey &&
+    !ev.metaKey &&
+    !ev.altKey &&
+    onReject
+  ) {
+    // Not with a modifier: Ctrl/⌘+R is the browser's reload.
+    ev.preventDefault();
+    list?.keep(key, { orNeighbour: true });
+    onReject();
   }
 }

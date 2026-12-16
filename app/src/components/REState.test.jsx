@@ -604,6 +604,27 @@ describe("what a screen reader hears", () => {
     expect(region().textContent).toBe(`Redone: ${said}`);
   });
 
+  // Reject on a card asks for a reason, as Withhold does, and holds the
+  // element false; the notice and the screen reader say so in a word.
+  it("says an element rejected from its card, after its reason", () => {
+    open();
+    fireEvent.click(within(j1Card()).getByRole("button", { name: "Reject" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Reject J1?");
+    expect(dialog.textContent).toContain("held false");
+    fireEvent.change(within(dialog).getByRole("textbox"), {
+      target: { value: "It proves too much." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    expect(region().textContent).toBe("J1 rejected");
+    expect(
+      screen.getByRole("button", { name: "Undo: J1 rejected" }),
+    ).toBeTruthy();
+    const card = j1Card();
+    expect(card.textContent).toContain("Rejected: It proves too much.");
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+  });
+
   it("says a change with no notice as its log entry, made brief", () => {
     open();
     // The Revise dialog's save leaves no notice: "J1 was edited by the user."

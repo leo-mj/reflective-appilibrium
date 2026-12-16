@@ -171,6 +171,7 @@ export function GraphPanel({
   onUngroup,
   onEditRequest,
   onWithdrawRequest,
+  onRejectRequest,
   onReinstate,
   ready,
   isSample,
@@ -329,6 +330,7 @@ export function GraphPanel({
               onAddRelation={onAddRelation}
               onEditRequest={onEditRequest}
               onWithdrawRequest={onWithdrawRequest}
+              onRejectRequest={onRejectRequest}
               onReinstate={onReinstate}
               onCtrlChainSelect={onCtrlChainSelect}
               onCreateGroup={onCreateGroup}

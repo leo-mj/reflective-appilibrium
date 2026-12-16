@@ -84,7 +84,7 @@ export function RejectButton({ onClick, element = false }) {
 /**
  * The third answer to a suggested element, beside Accept and Reject: it joins
  * the board withdrawn, committed neither way, as rethon reads a withdrawn
- * element. Drawn as the element card's Withdraw is, being the same state.
+ * element. Drawn as the element card's Withhold is, being the same state.
  *
  * @param {Object}   props
  * @param {Function} props.onClick
