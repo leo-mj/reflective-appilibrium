@@ -117,6 +117,16 @@ function goTo(card) {
   } else card.focus();
 }
 
+/**
+ * Focuses a card gone to from elsewhere in the panel, in the middle of it: a
+ * card at the panel's edge, where focusing alone leaves it, is not one a
+ * reader who clicked their way there sees arrive.
+ */
+function centre(card) {
+  card.focus({ preventScroll: true });
+  card.scrollIntoView?.({ block: "center" });
+}
+
 /** What can take the Tab key inside a card. */
 const FOCUSABLE =
   "a[href], button, input, select, textarea, [tabindex]:not([data-card-key])";
@@ -206,12 +216,14 @@ export function useCardFocus(listRef, preferred, onUnfold) {
     // On the render the opening brought, and only that one: a section with
     // nothing in it by then is not one to pull the focus into later.
     if (opening.current && list) {
-      const { key: section, edge, top } = opening.current;
+      const { key: section, edge, top, target } = opening.current;
       opening.current = null;
       const cards = cardsIn(
         list.querySelector(`[data-card-section="${section}"]`),
       );
-      if (cards.length) {
+      const wanted = target && cards.find((c) => c.dataset.cardKey === target);
+      if (wanted) centre(wanted);
+      else if (cards.length) {
         const card = edge === "first" ? cards[0] : cards.at(-1);
         if (top) goTo(card);
         else card.focus();
@@ -309,6 +321,31 @@ export function useCardFocus(listRef, preferred, onUnfold) {
       cards[to]?.focus();
     },
     context: {
+      /**
+       * Goes to the card of that key — a premise's, from its id on an
+       * argument's card — opening `section` first where that is folded over
+       * it. False where the card is in neither, for the caller to bring it
+       * into the list another way.
+       *
+       * @param {string} key
+       * @param {{ section?: string }} [where]
+       * @returns {boolean}
+       */
+      goTo: (key, { section } = {}) => {
+        const list = listRef.current;
+        const card = cardsIn(list).find((c) => c.dataset.cardKey === key);
+        if (card) {
+          centre(card);
+          return true;
+        }
+        const folded =
+          section &&
+          list?.querySelector(`[data-card-section="${section}"][data-folded]`);
+        if (!folded || !onUnfold) return false;
+        opening.current = { key: section, target: key };
+        onUnfold(section);
+        return true;
+      },
       /**
        * The focus goes back to this card after the coming rebuild — or, with
        * `orNeighbour`, to the card next to it, where the change takes it out

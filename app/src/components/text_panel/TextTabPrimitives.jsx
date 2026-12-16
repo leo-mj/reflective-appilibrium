@@ -726,6 +726,50 @@ export function CardActions({ top = 0, fade = false, children }) {
 }
 
 /**
+ * One element's Withdraw or Reinstate, on its own line of an argument's or a
+ * relation's card — whichever the element's own card would offer. Over the
+ * end of the line, faded in as the card's actions are over the end of the
+ * first, but shown only on the line under the pointer or with the focus in
+ * it (`.line-actions` in index.css): on every line at once, a card of four
+ * premises was a column of buttons. Named with the id, since the card's own
+ * Withdraw, for the whole argument, is a press away.
+ *
+ * @param {Object}   props
+ * @param {string}   props.id
+ * @param {boolean}  props.setAside - Withdrawn or rejected.
+ * @param {function} props.onWithdraw
+ * @param {function} props.onReinstate
+ */
+export function LineAction({ id, setAside, onWithdraw, onReinstate }) {
+  return (
+    <div
+      className="line-actions"
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        paddingLeft: 18,
+        background: `linear-gradient(to right, transparent, ${C.bg} 16px)`,
+      }}
+    >
+      {setAside ? (
+        <IconAction
+          name={`Reinstate ${id}`}
+          onClick={onReinstate}
+          style={{ borderColor: C.supportsText, color: C.supportsText }}
+        >
+          <RevertIcon size="11px" />
+        </IconAction>
+      ) : (
+        <IconAction name={`Withdraw ${id}`} onClick={onWithdraw}>
+          <WithdrawIcon size="12px" />
+        </IconAction>
+      )}
+    </div>
+  );
+}
+
+/**
  * One icon action. Its name is given here rather than left to the tooltip, so
  * a test or a screen reader finds "Withdraw" whether or not the tooltip has
  * mounted.

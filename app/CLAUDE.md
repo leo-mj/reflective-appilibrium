@@ -396,6 +396,20 @@ top-right corner, then a rule and the stats under the statement.
   "implies"), and a ring round that, over the row's selected tint, looked like
   something gone wrong. The arrows went with it: the badges on either side
   already show which way it runs.
+- **A sentence's id goes to the element's card** (`SentenceId`, on argument
+  and relation cards alike): a button, underlined under the pointer, whose
+  click or Enter focuses the element's card in the middle of the panel
+  (`goTo` in `cardFocus.js`), opening the section folded over it; where the
+  card is in no section — hidden by the search, say — it selects the
+  element, which puts its card at the top. **Each line carries the
+  element's own Withdraw or Reinstate** (`LineAction`), whichever its card
+  would offer, named with the id ("Withdraw J7") since the card's own
+  Withdraw, for the whole argument, sits a few pixels away. It shows over
+  the line's end on that line's hover or focus only (`.line-actions` in
+  `index.css`) — all lines at once made a column of buttons — and always
+  where there is no hover. Delete or Backspace on the id does the same.
+  Nothing rejects an element already on the board: "rejected" records a
+  suggestion declined as it was offered (`handleRejectElements`).
 - **An argument carries one set of actions**, level with its header row:
   revising or withdrawing any premise acts on the whole argument, and buttons
   on every premise row read as though one could be revised alone. A joint

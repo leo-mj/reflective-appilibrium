@@ -1466,3 +1466,110 @@ describe("Delete on a card", () => {
     expect(onReinstateRel).toHaveBeenCalledWith(gone[0]);
   });
 });
+
+// A sentence's id on an argument's or relation's card goes to that element's
+// card, and each line carries the element's own Withdraw or Reinstate.
+describe("an argument card's lines", () => {
+  const ELEMENTS = [
+    el({ id: "J7", text: "Parents owe their own children more." }),
+    el({
+      id: "P6",
+      type: "principle",
+      text: "Strength is not existence.",
+      status: "withdrawn",
+    }),
+    el({ id: "J10", text: "Distance does not discount obligations." }),
+  ];
+  const RELS = ["J7", "P6"].map((from) =>
+    rel({ from, to: "J10", type: "jointly_entails", argumentId: "a1" }),
+  );
+
+  /** The argument card above the element cards, in one list. */
+  function Panel() {
+    const listRef = useRef(null);
+    const focus = useCardFocus(listRef, null);
+    return (
+      <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
+        <CardFocusCtx.Provider value={focus.context}>
+          <ArgumentCard rels={RELS} />
+          {ELEMENTS.map((e) => (
+            <ElementCard key={e.id} e={e} dim={false} />
+          ))}
+        </CardFocusCtx.Provider>
+      </div>
+    );
+  }
+  const show = (ctx = {}) =>
+    renderIn(<Panel />, {
+      state: { elements: ELEMENTS, relations: RELS, round: 4 },
+      ...ctx,
+    });
+
+  it("goes from a premise's id to the premise's own card", () => {
+    const { getByRole, container } = show();
+    fireEvent.click(getByRole("button", { name: "Go to J7" }));
+    expect(document.activeElement).toBe(
+      container.querySelector('[data-card-key="el:J7"]'),
+    );
+  });
+
+  it("selects an element whose card is not in the list, to bring it there", () => {
+    const onSelect = vi.fn();
+    const { getByRole } = renderIn(<ArgumentCard rels={RELS} />, {
+      state: { elements: ELEMENTS, relations: RELS, round: 4 },
+      onSelect,
+    });
+    fireEvent.click(getByRole("button", { name: "Go to J10" }));
+    expect(onSelect.mock.calls[0][0]()).toBe("J10");
+  });
+
+  it("withdraws or reinstates one element from its line, not the argument", () => {
+    const onWithdrawRequest = vi.fn();
+    const onReinstate = vi.fn();
+    const onWithdrawRelRequest = vi.fn();
+    const { getByRole, queryByRole } = show({
+      onWithdrawRequest,
+      onReinstate,
+      onWithdrawRelRequest,
+    });
+    fireEvent.click(getByRole("button", { name: "Withdraw J7" }));
+    expect(onWithdrawRequest).toHaveBeenCalledWith("J7");
+    // P6 is withdrawn: its line offers to bring it back instead.
+    expect(queryByRole("button", { name: "Withdraw P6" })).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Reinstate P6" }));
+    expect(onReinstate).toHaveBeenCalledWith("P6");
+    expect(onWithdrawRelRequest).not.toHaveBeenCalled();
+  });
+
+  it("takes Delete on an id for that element, and not for the argument", () => {
+    const onWithdrawRequest = vi.fn();
+    const onReinstate = vi.fn();
+    const onWithdrawRelRequest = vi.fn();
+    const { getByRole } = show({
+      onWithdrawRequest,
+      onReinstate,
+      onWithdrawRelRequest,
+    });
+    fireEvent.keyDown(getByRole("button", { name: "Go to J7" }), {
+      key: "Delete",
+    });
+    fireEvent.keyDown(getByRole("button", { name: "Go to P6" }), {
+      key: "Backspace",
+    });
+    expect(onWithdrawRequest).toHaveBeenCalledWith("J7");
+    expect(onReinstate).toHaveBeenCalledWith("P6");
+    expect(onWithdrawRelRequest).not.toHaveBeenCalled();
+  });
+
+  it("gives a relation card the same lines", () => {
+    const onWithdrawRequest = vi.fn();
+    const r = rel({ from: "J7", to: "J10" });
+    const { getByRole } = renderIn(<RelationCard r={r} dim={false} />, {
+      state: { elements: ELEMENTS, relations: [r], round: 4 },
+      onWithdrawRequest,
+    });
+    expect(getByRole("button", { name: "Go to J10" })).toBeTruthy();
+    fireEvent.click(getByRole("button", { name: "Withdraw J10" }));
+    expect(onWithdrawRequest).toHaveBeenCalledWith("J10");
+  });
+});

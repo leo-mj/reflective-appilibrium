@@ -63,6 +63,7 @@ import {
   ActionButtons,
   CardActions,
   Highlight,
+  LineAction,
 } from "./TextTabPrimitives.jsx";
 
 // Re-export primitives so existing callers keep working without import-site changes.
@@ -805,7 +806,8 @@ function LinkBody({
   details,
   editor,
 }) {
-  const { state, badgeColor, search } = useContext(Ctx);
+  const { state, badgeColor, search, onWithdrawRequest, onReinstate } =
+    useContext(Ctx);
   return (
     <div style={{ minWidth: 0 }}>
       <div
@@ -848,28 +850,39 @@ function LinkBody({
               if (!el) return null;
               return (
                 <Fragment key={id}>
-                  <span style={{ color: badgeColor(id), fontWeight: "bold" }}>
-                    {id}
-                  </span>
+                  <SentenceId el={el} color={badgeColor(id)} />
+                  {/* The line's own Withdraw or Reinstate sits over its end,
+                      outside the wording a click opens. */}
                   <span
-                    className={onOpen ? "card-statement" : undefined}
-                    data-editable={onOpen ? "" : undefined}
-                    onClick={
-                      onOpen &&
-                      ((ev) => {
-                        // Counted over the wording, not "Therefore:".
-                        const at = clickCaret(
-                          ev,
-                          ev.currentTarget.querySelector("[data-wording]"),
-                        );
-                        if (at !== undefined) onOpen(at);
-                      })
-                    }
+                    className="card-sentence"
+                    style={{ position: "relative" }}
                   >
-                    {conclusion}
-                    <span data-wording>
-                      <Highlight text={el.text} query={search} />
+                    <span
+                      className={onOpen ? "card-statement" : undefined}
+                      data-editable={onOpen ? "" : undefined}
+                      onClick={
+                        onOpen &&
+                        ((ev) => {
+                          // Counted over the wording, not "Therefore:".
+                          const at = clickCaret(
+                            ev,
+                            ev.currentTarget.querySelector("[data-wording]"),
+                          );
+                          if (at !== undefined) onOpen(at);
+                        })
+                      }
+                    >
+                      {conclusion}
+                      <span data-wording>
+                        <Highlight text={el.text} query={search} />
+                      </span>
                     </span>
+                    <LineAction
+                      id={id}
+                      setAside={setAside(el)}
+                      onWithdraw={() => onWithdrawRequest(id)}
+                      onReinstate={() => onReinstate(id)}
+                    />
                   </span>
                 </Fragment>
               );
@@ -880,6 +893,67 @@ function LinkBody({
       )}
       {details}
     </div>
+  );
+}
+
+/** Withdrawn or rejected: what an element's card offers Reinstate for. */
+const setAside = (el) => el.status === "withdrawn" || el.status === "rejected";
+
+/** The section an element's card is in, while nothing is selected. */
+const SECTION_OF = {
+  judgment: "judgments",
+  principle: "principles",
+  theory: "theories",
+};
+
+/**
+ * A sentence's id on a relation's or argument's card, which goes to the
+ * element's own card: there it is whole, with its confidence, sources and
+ * history, where the line is only its wording. It opens the element's section
+ * if that is folded over it, and where the card is in no section — hidden by
+ * the search, say — selects the element, which puts its card at the top. The
+ * focus goes with it, so Enter, Space and Delete act on that card next.
+ *
+ * Delete or Backspace on the id is the line's Withdraw or Reinstate, as on
+ * the element's own card.
+ */
+function SentenceId({ el, color }) {
+  const { onSelect, onWithdrawRequest, onReinstate } = useContext(Ctx);
+  const list = useCardFocusList();
+  const key = cardKey.element(el.id);
+  const go = () => {
+    if (list?.goTo(key, { section: SECTION_OF[el.type] })) return;
+    list?.keep(key);
+    onSelect(() => el.id);
+  };
+  return (
+    <button
+      type="button"
+      className="sentence-id"
+      aria-label={`Go to ${el.id}`}
+      onClick={go}
+      onKeyDown={(ev) => {
+        if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (setAside(el)) onReinstate(el.id);
+        else onWithdrawRequest(el.id);
+      }}
+      style={{
+        background: "none",
+        border: "none",
+        padding: 0,
+        margin: 0,
+        font: "inherit",
+        fontWeight: "bold",
+        color,
+        cursor: "pointer",
+        textAlign: "left",
+        alignSelf: "start",
+      }}
+    >
+      {el.id}
+    </button>
   );
 }
 

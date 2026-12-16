@@ -181,12 +181,13 @@ describe("the text panel's cards as one list", () => {
 });
 
 /** Sections as the panel's are: each keyed, folded ones holding no cards. */
-function Sections({ folded: initially = {}, empty = false }) {
+function Sections({ folded: initially = {}, empty = false, onList }) {
   const listRef = useRef(null);
   const [folded, setFolded] = useState(initially);
   const focus = useCardFocus(listRef, null, (key) =>
     setFolded((f) => ({ ...f, [key]: false })),
   );
+  onList?.(focus.context);
   const sections = {
     j: ["J1", "J2"],
     // A section with nothing in it, as a type with no elements is.
@@ -423,6 +424,51 @@ describe("Delete on a card", () => {
     fireEvent.click(confirm);
     expect(cardOf(container, "J1")).toBeNull();
     expect(document.activeElement).toBe(cardOf(container, "J2"));
+  });
+});
+
+// A premise's id on an argument's card goes to the premise's own card.
+describe("goTo", () => {
+  it("focuses the card of that key, in the middle of the panel", () => {
+    let list;
+    const scrolled = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      scrolled.push([this.dataset.cardKey, options]);
+    };
+    try {
+      const { container } = render(<Sections onList={(l) => (list = l)} />);
+      let found;
+      act(() => {
+        found = list.goTo("el:P2");
+      });
+      expect(found).toBe(true);
+      expect(document.activeElement).toBe(cardOf(container, "P2"));
+      expect(scrolled).toEqual([["el:P2", { block: "center" }]]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("opens the section folded over it, and goes to it there", () => {
+    let list;
+    const { container } = render(
+      <Sections folded={{ p: true }} onList={(l) => (list = l)} />,
+    );
+    act(() => {
+      list.goTo("el:P2", { section: "p" });
+    });
+    expect(document.activeElement).toBe(cardOf(container, "P2"));
+  });
+
+  it("says so where the card is in neither", () => {
+    let list;
+    render(<Sections onList={(l) => (list = l)} />);
+    let found;
+    act(() => {
+      found = list.goTo("el:X9", { section: "p" });
+    });
+    expect(found).toBe(false);
   });
 });
 

@@ -275,6 +275,37 @@ body {
   }
 }
 
+/* An element's Withdraw or Reinstate on its own line of an argument's or a
+   relation's card (`LineAction`): only on the line under the pointer, or
+   with the focus in it, where the card's actions show on the whole card —
+   every line's at once was a column of buttons. Faded, so nothing moves;
+   always shown where there is no hover, as the card's are. Not while the
+   card is being revised: the editor has taken the lines' place. */
+.text-card .line-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.text-card .card-sentence:hover .line-actions,
+.text-card .card-sentence:focus-within .line-actions,
+.text-card .sentence-id:hover + .card-sentence .line-actions,
+.text-card .sentence-id:focus-visible + .card-sentence .line-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .text-card .line-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-card .line-actions {
+    transition: none;
+  }
+}
+/* A sentence's id goes to the element's card: a link's underline on hover. */
+.sentence-id:hover {
+  text-decoration: underline;
+}
+
 /* A statement that can be reworded by clicking into it (`Statement` in
    TextTabCards.jsx): a text cursor, and the line under the pointer tinted the
    way a field is, so the click reads as going into the wording. While it is
