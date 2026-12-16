@@ -139,6 +139,7 @@ export const cardKey = {
   element: (id) => `el:${id}`,
   relation: (r) => `rel:${r.from}>${r.to}:${r.type}:${r.addedRound ?? 1}`,
   argument: (rels) => `arg:${rels[0].argumentId}`,
+  group: (id) => `grp:${id}`,
 };
 
 /** The cards in the list, in reading order. A folded section's cards are not
@@ -212,7 +213,7 @@ export function useCardFocus(listRef, preferred, onUnfold) {
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    applyRovingFocus(list, current ?? preferred);
+    const stop = applyRovingFocus(list, current ?? preferred);
     // On the render the opening brought, and only that one: a section with
     // nothing in it by then is not one to pull the focus into later.
     if (opening.current && list) {
@@ -230,13 +231,16 @@ export function useCardFocus(listRef, preferred, onUnfold) {
       }
     }
     if (!pending.current || !list) return;
-    const { key, fallback } = pending.current;
+    const { key, fallback, move } = pending.current;
     const card = cardsIn(list).find((c) => c.dataset.cardKey === key);
     if (!card) {
       // Gone from the list — withdrawn where withdrawn items are hidden —
-      // so to the card that was next to it, if the focus was dropped.
+      // so to the card that was next to it, if the focus was dropped. With
+      // none, to the list's stop: a group selected leaves the panel showing
+      // its members, its own card gone, and the stop is the first of them.
       const near =
-        fallback && cardsIn(list).find((c) => c.dataset.cardKey === fallback);
+        cardsIn(list).find((c) => c.dataset.cardKey === fallback) ??
+        cardsIn(list).find((c) => c.dataset.cardKey === stop);
       const active = document.activeElement;
       if (near && (!active || active === document.body)) {
         pending.current = null;
@@ -252,8 +256,11 @@ export function useCardFocus(listRef, preferred, onUnfold) {
     if (card.contains(active) || active?.closest?.('[role="dialog"]')) return;
     pending.current = null;
     // Put back only if it was dropped: a reader who has moved on keeps it.
+    // `move` takes it from elsewhere in the list too: a member's badge on a
+    // cluster's card, which stays where it was when selecting rebuilds.
     if (!active || active === document.body)
       card.focus({ preventScroll: true });
+    else if (move && list.contains(active)) centre(card);
   });
 
   return {
@@ -349,9 +356,10 @@ export function useCardFocus(listRef, preferred, onUnfold) {
       /**
        * The focus goes back to this card after the coming rebuild — or, with
        * `orNeighbour`, to the card next to it, where the change takes it out
-       * of the list.
+       * of the list. With `move`, it goes to the card even where the focus
+       * was not dropped but is still somewhere else in the list.
        */
-      keep: (key, { orNeighbour = false } = {}) => {
+      keep: (key, { orNeighbour = false, move = false } = {}) => {
         let fallback = null;
         if (orNeighbour) {
           const cards = cardsIn(listRef.current);
@@ -359,7 +367,7 @@ export function useCardFocus(listRef, preferred, onUnfold) {
           if (at >= 0)
             fallback = (cards[at + 1] ?? cards[at - 1])?.dataset.cardKey;
         }
-        pending.current = { key, fallback };
+        pending.current = { key, fallback, move };
         setCurrent(key);
       },
     },

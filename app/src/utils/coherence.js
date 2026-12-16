@@ -86,7 +86,40 @@ const isHeld = (item) => !NOT_HELD.has(item.status) && !isWithdrawnNow(item);
  *   arguments only, i.e. `hideNonEntailsRels`.
  * @returns {{tensions: string[], orphans: string[], possibleSupport: string[]}}
  */
-export function computeCoherence(elements, relations, { showRelations = true } = {}) {
+export function computeCoherence(elements, relations, options) {
+  const findings = coherenceFindings(elements, relations, options);
+  const texts = (list) => list.map((f) => f.text);
+  return {
+    tensions: texts(findings.tensions),
+    orphans: texts(findings.orphans),
+    possibleSupport: texts(findings.possibleSupport),
+  };
+}
+
+/**
+ * @typedef {Object} CoherenceFinding
+ * @property {string} text - The line as the panel shows it.
+ * @property {RERelation} [relation] - What it is about: the relation for a
+ *   tension or possible support, as held in state, so selecting it selects
+ *   the relation itself.
+ * @property {string} [element] - The element's id, for an orphan.
+ */
+
+/**
+ * {@link computeCoherence}, each line with what it is about — which the text
+ * panel needs to select it from the keyboard.
+ *
+ * @param {REElement[]}  elements
+ * @param {RERelation[]} relations
+ * @param {{ showRelations?: boolean }} [opts]
+ * @returns {{tensions: CoherenceFinding[], orphans: CoherenceFinding[],
+ *   possibleSupport: CoherenceFinding[]}}
+ */
+export function coherenceFindings(
+  elements,
+  relations,
+  { showRelations = true } = {},
+) {
   const held = elements.filter(isHeld);
   const heldIds = new Set(held.map((e) => e.id));
   const statusById = new Map(elements.map((e) => [e.id, e.status]));
@@ -110,7 +143,10 @@ export function computeCoherence(elements, relations, { showRelations = true } =
     const key = `${r.from}|${r.to}|${r.type}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    tensions.push(`${r.from} ${label(r.type)} ${r.to}`);
+    tensions.push({
+      text: `${r.from} ${label(r.type)} ${r.to}`,
+      relation: r,
+    });
   }
 
   const connected = new Set();
@@ -120,7 +156,10 @@ export function computeCoherence(elements, relations, { showRelations = true } =
   }
   const orphans = held
     .filter((e) => !connected.has(e.id))
-    .map((e) => `${e.id} — not related to anything else`);
+    .map((e) => ({
+      text: `${e.id} — not related to anything else`,
+      element: e.id,
+    }));
 
   // Supporting relations that straddle the line between what is held and what
   // has been set aside. The relation itself must still stand: withdrawing the
@@ -144,7 +183,10 @@ export function computeCoherence(elements, relations, { showRelations = true } =
     // reconsider without the reader having to look it up.
     const name = (id) =>
       isSetAside(id) ? `${id} (${statusById.get(id)})` : id;
-    possibleSupport.push(`${name(r.from)} ${label(r.type)} ${name(r.to)}`);
+    possibleSupport.push({
+      text: `${name(r.from)} ${label(r.type)} ${name(r.to)}`,
+      relation: r,
+    });
   }
 
   return { tensions, orphans, possibleSupport };

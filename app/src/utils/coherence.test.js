@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeCoherence } from "./coherence.js";
+import { coherenceFindings, computeCoherence } from "./coherence.js";
 
 const el = (id, overrides = {}) => ({
   id,
@@ -418,5 +418,35 @@ describe("degenerate inputs", () => {
     );
     expect(tensions).toEqual([]);
     expect(orphans).toEqual(["J1 — not related to anything else"]);
+  });
+});
+
+// ─── What each line is about ──────────────────────────────────────────────────
+
+// The text panel selects a finding's subject from the keyboard, so each line
+// carries it: the relation as held, which selection compares by identity.
+describe("coherenceFindings", () => {
+  it("carries each line's relation or element beside its text", () => {
+    const conflict = rel("J1", "P1", "conflicts");
+    const support = rel("J2", "P1", "supports");
+    const { tensions, orphans, possibleSupport } = coherenceFindings(
+      [el("J1"), el("P1"), el("J2", { status: "withdrawn" }), el("J3")],
+      [conflict, support],
+    );
+    expect(tensions).toEqual([{ text: "J1 conflicts P1", relation: conflict }]);
+    expect(tensions[0].relation).toBe(conflict);
+    expect(orphans).toEqual([
+      { text: "J3 — not related to anything else", element: "J3" },
+    ]);
+    expect(possibleSupport[0].relation).toBe(support);
+  });
+
+  it("is computeCoherence's lines, word for word", () => {
+    const elements = [el("J1"), el("P1"), el("J3")];
+    const relations = [rel("J1", "P1", "conflicts")];
+    const findings = coherenceFindings(elements, relations);
+    const texts = computeCoherence(elements, relations);
+    for (const kind of ["tensions", "orphans", "possibleSupport"])
+      expect(findings[kind].map((f) => f.text)).toEqual(texts[kind]);
   });
 });

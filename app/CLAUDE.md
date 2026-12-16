@@ -967,6 +967,28 @@ Tab stops, and the thirtieth over a hundred presses away.
   or the one before the last (`keep(key, { orNeighbour: true })`), rather
   than to the page. The list holds on to that through a dialog the card
   opened, since the change comes when it closes.
+- **Groups and Coherence are in the list too**, each a section
+  (`data-card-section` "groups" and "coherence", `data-folded` as the type
+  sections), so the arrows and Page Down/Up reach them. **A group is a card**
+  (`grp:G1`): Space selects it, Enter or F2 opens its dialog, its name ringed
+  as an element's badge is. Its Expand, Edit and Ungroup, and its members, are
+  tabbed to from it. No Delete: Ungroup is undone by the header's Undo, not a
+  notice, and takes the name with it. **Every line of Coherence is a card**
+  (`FindingCard`, named with its kind: "Tension: J1 conflicts P1"), and Space
+  selects what it is about — a tension's or possible support's relation, an
+  orphan's element (`coherenceFindings` in `utils/coherence.js` carries it
+  beside the text, the relation as held, since selection compares by
+  identity). The section is shown with a selection too, so the line stays put
+  for the next Space. Cross-cluster tensions select their relation; a merge
+  candidate selects nothing, and nor does a cluster, which is a card with its
+  members tabbed to. A finding has no badge, so the keyboard's mark is an
+  outline round its line (`.finding-card`); a cluster's goes on its chip
+  (`data-card-mark`). **A member's badge on a group's or cluster's card**
+  (`Badge`'s `member`) selects the element as before, and the focus then goes
+  to the element's own card at the top (`keep` with `move`); it is not the
+  card's select button. And where the card the focus was kept for is gone
+  after the rebuild — a group selected, the panel then showing its members —
+  the focus goes to the list's stop rather than the page.
 - **Ctrl/⌘+F goes to the search, once nothing is selected** (REState's key
   handler, `data-panel-search` on the box): Escape lets go of the selection
   first. Selected, the key is the browser's find, so the shortcut never pulls

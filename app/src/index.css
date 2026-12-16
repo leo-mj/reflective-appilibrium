@@ -353,8 +353,15 @@ body {
 .text-card:focus {
   outline: none;
 }
-.text-card:focus-visible [data-card-select] {
+.text-card:focus-visible [data-card-select],
+.text-card:focus-visible [data-card-mark] {
   outline: 2px solid var(--select-ring, var(--c-text)) !important;
+  outline-offset: 2px;
+}
+/* A coherence finding is one line with no badge to ring, and no type bar for
+   a ring round it to miss: the mark goes round the line. */
+.text-card.finding-card:focus-visible {
+  outline: 2px solid var(--c-text);
   outline-offset: 2px;
 }
 @media (hover: none) {

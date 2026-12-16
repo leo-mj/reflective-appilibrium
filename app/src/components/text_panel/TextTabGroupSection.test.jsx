@@ -162,3 +162,64 @@ describe("the groups section", () => {
     expect(onEditGroupRequest).toHaveBeenCalledWith();
   });
 });
+
+// Each group is a card of the panel's list (cardFocus.js), so the arrows and
+// Page Down/Up reach it, and the section opens for them as the others do.
+describe("a group by keyboard", () => {
+  const card = (container) =>
+    container.querySelector('[data-card-key="grp:G1"]');
+
+  it("is a card named with its members, in a section of its own", () => {
+    const { container } = setup();
+    expect(card(container).getAttribute("aria-label")).toBe(
+      "Duties, group of 2 members, collapsed: J1, J2",
+    );
+    expect(
+      container.querySelector('[data-card-section="groups"]'),
+    ).not.toBeNull();
+  });
+
+  it("selects on Space and opens its dialog on Enter or F2", () => {
+    const onSelect = vi.fn();
+    const onEditGroupRequest = vi.fn();
+    const { container } = setup({ onSelect, onEditGroupRequest });
+    fireEvent.keyDown(card(container), { key: " " });
+    expect(onSelect.mock.calls[0][0](null)).toBe("G1");
+    fireEvent.keyDown(card(container), { key: "Enter" });
+    fireEvent.keyDown(card(container), { key: "F2" });
+    expect(onEditGroupRequest.mock.calls).toEqual([["G1"], ["G1"]]);
+  });
+
+  it("rings its name, and not its members' badges, as the card's select button", () => {
+    const { container } = setup();
+    const selects = [...card(container).querySelectorAll("[data-card-select]")];
+    expect(selects.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Select group Duties",
+    ]);
+    // The members' badges still select their element.
+    expect(byLabel(container, "Select J1")).not.toBeNull();
+  });
+
+  it("marks the section folded over its groups, and not an empty one", () => {
+    const folded = (groups) => {
+      const { container, unmount } = render(
+        <Ctx.Provider value={{ state: STATE, onSelect: () => {} }}>
+          <GroupSection
+            state={STATE}
+            groups={groups}
+            sectionRef={{ current: null }}
+            collapsed
+            onToggle={() => {}}
+          />
+        </Ctx.Provider>,
+      );
+      const value = container
+        .querySelector('[data-card-section="groups"]')
+        .hasAttribute("data-folded");
+      unmount();
+      return value;
+    };
+    expect(folded(GROUPS)).toBe(true);
+    expect(folded([])).toBe(false);
+  });
+});

@@ -16,6 +16,7 @@ import {
 import { EditIcon, RevertIcon, WithdrawIcon } from "../Icons.jsx";
 import { Ctx } from "./TextTabContext.js";
 import { Tooltip } from "../Tooltip.jsx";
+import { cardKey, cardKeyDown, useCardFocusList } from "./cardFocus.js";
 
 // ─── Highlight ────────────────────────────────────────────────────────────────
 
@@ -214,10 +215,18 @@ export function SectionHeader({ title, onAdd, addLabel, collapsed, onToggle }) {
  *
  * Selection is a ring outside the border rather than a stronger tint, which a
  * solid fill leaves no room for.
+ *
+ * `member`: on a card that is not the element's own — a group's or a
+ * cluster's member row. It selects the element, as any badge does, and the
+ * focus then goes to the element's own card (`keep` with `move`), which
+ * selecting puts at the top of the panel: the group's card goes in the
+ * rebuild, and a cluster's stays far down the list. Nor is it the card's
+ * select button, which would hand the focus to the group or cluster.
  */
-export function Badge({ id, inert = false }) {
+export function Badge({ id, inert = false, member = false }) {
   const { badgeColor, badgeFill, badgeTextColor, selected, onSelect } =
     useContext(Ctx);
+  const list = useCardFocusList();
   const stroke = badgeColor(id);
   const fill = badgeFill(id);
   const ink = badgeTextColor(id);
@@ -251,7 +260,10 @@ export function Badge({ id, inert = false }) {
   return (
     <button
       type="button"
-      onClick={() => onSelect((prev) => (prev === id ? null : id))}
+      onClick={() => {
+        if (member) list?.keep(cardKey.element(id), { move: true });
+        onSelect((prev) => (prev === id ? null : id));
+      }}
       // "J1" alone is an accessible name with no word in it — it tells a screen
       // reader nothing about what pressing it would do. The visible text is
       // kept inside the label, as WCAG 2.5.3 requires of any control that has
@@ -260,7 +272,7 @@ export function Badge({ id, inert = false }) {
       aria-pressed={isSelected}
       // The card it sits on keeps the focus once selecting has rebuilt the
       // panel (cardFocus.js).
-      data-card-select
+      data-card-select={!member || undefined}
       className="tap-target-sm"
       style={{
         fontSize: 12,
@@ -792,7 +804,67 @@ function IconAction({ name, onClick, style, children }) {
 
 // ─── Coherence group ──────────────────────────────────────────────────────────
 
-export function CoherenceGroup({ title, color, items }) {
+/**
+ * One line of the Coherence section, as a card of the panel's list
+ * (cardFocus.js): the arrows and Page Down/Up reach it, and a screen reader
+ * hears it named with its kind ("Tension: J1 conflicts with P1"). **Space
+ * selects what it is about** — the relation of a tension or possible
+ * support, the element of an orphan — which puts that card at the top of the
+ * panel and lights it on the graph; the line stays where it is, the section
+ * being shown with a selection too, so the next Space is a line away. Drawn
+ * as it was; the keyboard's mark is an outline round the line (index.css,
+ * `.finding-card`), there being no badge on it to ring.
+ *
+ * @param {Object} props
+ * @param {string} props.cardKey
+ * @param {string} props.label - Its name: the kind, then the line.
+ * @param {string} props.color - The rule down its left edge.
+ * @param {{ relation?: Object, element?: string }} [props.subject]
+ * @param {React.ReactNode} props.children
+ */
+export function FindingCard({ cardKey: key, label, color, subject, children }) {
+  const { selected, onSelect, selectedRel, onSelectRel } = useContext(Ctx);
+  const list = useCardFocusList();
+  const { relation, element } = subject ?? {};
+  const isSelected = relation
+    ? selectedRel === relation
+    : !!element && selected === element;
+  const select = relation
+    ? () => onSelectRel((prev) => (prev === relation ? null : relation))
+    : element
+      ? () => onSelect((prev) => (prev === element ? null : element))
+      : () => {};
+  return (
+    <div
+      className="text-card finding-card"
+      data-card-key={key}
+      role="group"
+      aria-label={`${label}${isSelected ? ", selected" : ""}`}
+      onKeyDown={(ev) =>
+        cardKeyDown(ev, { cardKey: key, list, onSelect: select })
+      }
+      style={{
+        fontSize: CONTENT_FONT_SIZE,
+        color: C.dim,
+        marginBottom: 6,
+        lineHeight: 1.5,
+        paddingLeft: 8,
+        borderLeft: `2px solid ${color}55`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * @param {Object} props
+ * @param {string} props.title - "Tensions", "Orphans", "Possible support".
+ * @param {string} props.color
+ * @param {import('../../utils/coherence.js').CoherenceFinding[]} props.items
+ * @param {string} props.kind - Each line's name begins with it: "Tension".
+ */
+export function CoherenceGroup({ title, color, items, kind }) {
   if (!items.length) return null;
   return (
     <div style={{ marginBottom: 12 }}>
@@ -809,19 +881,15 @@ export function CoherenceGroup({ title, color, items }) {
         {title}
       </div>
       {items.map((item) => (
-        <div
-          key={item}
-          style={{
-            fontSize: CONTENT_FONT_SIZE,
-            color: C.dim,
-            marginBottom: 6,
-            lineHeight: 1.5,
-            paddingLeft: 8,
-            borderLeft: `2px solid ${color}55`,
-          }}
+        <FindingCard
+          key={item.text}
+          cardKey={`finding:${kind}:${item.text}`}
+          label={`${kind}: ${item.text}`}
+          color={color}
+          subject={item}
         >
-          {item}
-        </div>
+          {item.text}
+        </FindingCard>
       ))}
     </div>
   );

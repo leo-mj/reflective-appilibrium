@@ -21,6 +21,12 @@ import {
 import { Ctx } from "./TextTabContext.js";
 import { Badge, Highlight, SectionHeader } from "./TextTabCards.jsx";
 import { Tooltip } from "../Tooltip.jsx";
+import {
+  cardClick,
+  cardKey,
+  cardKeyDown,
+  useCardFocusList,
+} from "./cardFocus.js";
 
 /**
  * A group's name, and the way to select it.
@@ -37,8 +43,12 @@ function GroupChip({ group, selected, onSelect }) {
       onClick={() => onSelect((prev) => (prev === group.id ? null : group.id))}
       aria-label={`Select group ${group.label}`}
       aria-pressed={isSelected}
+      // The card's select button, which the keyboard's mark rings
+      // (cardFocus.js, index.css).
+      data-card-select
       className="tap-target-sm"
       style={{
+        "--select-ring": C.dim,
         fontSize: 12,
         fontWeight: "bold",
         padding: "1px 7px",
@@ -78,12 +88,19 @@ export function GroupSection({
     onUngroup,
     onRemoveFromGroup,
   } = useContext(Ctx);
+  const list = useCardFocusList();
 
   // Unlike every other section, this one renders with nothing in it: the "+" on
   // its header is the answer to "how do I make a group", and hiding the header
   // until there is a group hides the only place that says so.
+  // Each group a card of the panel's list, and the section one the arrows
+  // open and Page Down/Up go to (cardFocus.js).
   return (
-    <div ref={sectionRef}>
+    <div
+      ref={sectionRef}
+      data-card-section="groups"
+      data-folded={(collapsed && groups.length > 0) || undefined}
+    >
       <SectionHeader
         title={`Groups${groups.length ? ` (${groups.length})` : ""}`}
         collapsed={collapsed}
@@ -111,7 +128,35 @@ export function GroupSection({
 
       {!collapsed &&
         groups.map((g) => (
-          <div key={g.id} style={CARD_STYLE}>
+          <div
+            key={g.id}
+            className="text-card"
+            data-card-key={cardKey.group(g.id)}
+            role="group"
+            // As an element's card is named: what it is called, then what it is.
+            aria-label={`${g.label}, group of ${g.members.length} member${
+              g.members.length === 1 ? "" : "s"
+            }, ${g.collapsed ? "collapsed" : "expanded"}${
+              selected === g.id ? ", selected" : ""
+            }: ${g.members.join(", ")}`}
+            // Space selects it, Enter or F2 opens its dialog — name and
+            // members, which is what revising a group is.
+            onKeyDown={(ev) =>
+              cardKeyDown(ev, {
+                cardKey: cardKey.group(g.id),
+                list,
+                onSelect: () =>
+                  onSelect((prev) => (prev === g.id ? null : g.id)),
+                onEdit: onEditGroupRequest
+                  ? () => onEditGroupRequest(g.id)
+                  : undefined,
+              })
+            }
+            onClick={(ev) =>
+              cardClick(ev, { cardKey: cardKey.group(g.id), list })
+            }
+            style={CARD_STYLE}
+          >
             <div
               style={{
                 display: "flex",
@@ -161,7 +206,7 @@ export function GroupSection({
                 if (!el) return null;
                 return (
                   <div key={id} style={{ ...CLUSTER_CARD_STYLE, minWidth: 0 }}>
-                    <Badge id={id} />
+                    <Badge id={id} member />
                     <span style={{ minWidth: 0, flex: 1 }}>
                       <Highlight text={el.text} query={search} />
                     </span>

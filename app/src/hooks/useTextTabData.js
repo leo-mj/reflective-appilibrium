@@ -10,7 +10,7 @@ import { useElementBadges } from "./useElementBadges.js";
 import { getNeighbours } from "../utils/graphHelpers.js";
 import { groupsOf, selectionIds } from "../utils/groupUtils.js";
 import { findCoherentClusters } from "../utils/clusterUtils.js";
-import { computeCoherence } from "../utils/coherence.js";
+import { coherenceFindings } from "../utils/coherence.js";
 import {
   matchesSearch,
   matchesSearchRel,
@@ -127,9 +127,10 @@ export function useTextTabData({
   // Read off the graph rather than taken from `state.coherence`, which nothing
   // in Phase 2 ever writes — see utils/coherence.js. Given the same relation
   // visibility the graph uses, so the two cannot disagree.
+  // Each line with what it is about, so the panel can select it.
   const coherence = useMemo(
     () =>
-      computeCoherence(state.elements, state.relations, {
+      coherenceFindings(state.elements, state.relations, {
         showRelations: !hideNonEntailsRels,
       }),
     [state.elements, state.relations, hideNonEntailsRels],

@@ -427,6 +427,89 @@ describe("Delete on a card", () => {
   });
 });
 
+/**
+ * A group's card and a cluster's, as the panel draws them: selecting the
+ * group leaves its members' cards in its place, its own gone; a member's
+ * badge on the cluster's card selects the member, whose card goes to the
+ * top, while the cluster's card stays where it was.
+ */
+function Filed() {
+  const listRef = useRef(null);
+  const [selected, setSelected] = useState(null);
+  const focus = useCardFocus(listRef, null);
+  const element = (id) => (
+    <Card key={id} id={id} onSelect={() => setSelected(id)} />
+  );
+  return (
+    <div ref={listRef} onKeyDown={focus.onKeyDown} onFocus={focus.onFocus}>
+      <CardFocusCtx.Provider value={focus.context}>
+        {selected === "G1" ? (
+          ["J1", "J2"].map(element)
+        ) : (
+          <>
+            {selected && element(selected)}
+            {["J1", "J2", "J3"].filter((id) => id !== selected).map(element)}
+            <div
+              data-card-key="grp:G1"
+              onKeyDown={(ev) =>
+                cardKeyDown(ev, {
+                  cardKey: "grp:G1",
+                  list: focus.context,
+                  onSelect: () => setSelected("G1"),
+                })
+              }
+            >
+              Group
+            </div>
+          </>
+        )}
+        <ClusterCard onPick={(id) => setSelected(id)} />
+      </CardFocusCtx.Provider>
+    </div>
+  );
+}
+
+function ClusterCard({ onPick }) {
+  const list = useCardFocusList();
+  return (
+    <div data-card-key="cluster:J3">
+      <button
+        onClick={() => {
+          list.keep("el:J3", { move: true });
+          onPick("J3");
+        }}
+      >
+        Member J3
+      </button>
+    </div>
+  );
+}
+
+describe("a card that selecting takes away", () => {
+  it("hands the focus to the list's stop: a group's to its first member", () => {
+    const { container } = render(<Filed />);
+    const group = container.querySelector('[data-card-key="grp:G1"]');
+    focusOn(group);
+    fireEvent.keyDown(group, { key: " " });
+    expect(container.querySelector('[data-card-key="grp:G1"]')).toBeNull();
+    expect(document.activeElement).toBe(cardOf(container, "J1"));
+  });
+});
+
+describe("keep with move", () => {
+  it("takes the focus from a card that stays to the card selected", () => {
+    const { container, getByRole } = render(<Filed />);
+    const badge = getByRole("button", { name: "Member J3" });
+    focusOn(badge);
+    fireEvent.click(badge);
+    // J3 now heads the list; the cluster's card, and the badge, are still there.
+    expect(container.querySelector("[data-card-key]")).toBe(
+      cardOf(container, "J3"),
+    );
+    expect(document.activeElement).toBe(cardOf(container, "J3"));
+  });
+});
+
 // A premise's id on an argument's card goes to the premise's own card.
 describe("goTo", () => {
   it("focuses the card of that key, in the middle of the panel", () => {
