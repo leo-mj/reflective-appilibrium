@@ -1,7 +1,8 @@
 /**
  * @fileoverview Background theory suggestion tab — asks the backend LLM for
  * theories that bear on the user's position, with the works they are developed
- * in, and lets the user accept, reject or modify each one.
+ * in, and lets the user accept, withhold judgment on, reject (hold false) or
+ * modify each one.
  *
  * What selects a theory lives in the backend prompt: the strength of the reasons
  * for it, and its relevance to this topic and these elements. Deliberately *not*
@@ -32,6 +33,7 @@ import { Citation, CITATION_CAVEAT } from "../Citation.jsx";
 import { Tooltip } from "../Tooltip.jsx";
 import {
   AcceptButton,
+  WithholdButton,
   RejectButton,
   ModifyButton,
   CancelButton,
@@ -164,6 +166,7 @@ function SuggestionCard({
   suggestion,
   draft,
   onAccept,
+  onWithhold,
   onReject,
   onModify,
   onModifyChange,
@@ -218,7 +221,8 @@ function SuggestionCard({
           }}
         >
           <AcceptButton onClick={onAccept} accentColor={C.theory.accent} />
-          <RejectButton onClick={onReject} />
+          <WithholdButton onClick={onWithhold} />
+          <RejectButton onClick={onReject} element />
           {isEditing ? (
             <CancelButton onClick={onModifyCancel} />
           ) : (
@@ -240,12 +244,14 @@ function SuggestionCard({
  * @param {Object}   props
  * @param {REState}  props.state
  * @param {Function} props.onAddElement
- * @param {Function} props.onRejectElements
+ * @param {Function} props.onRejectElements    Adds suggestions held false.
+ * @param {Function} props.onWithholdElements  Adds suggestions held neither way.
  */
 export function TheorySuggestTab({
   state,
   onAddElement,
   onRejectElements,
+  onWithholdElements,
   autoFetch,
   workflowPhase,
   workflowNextPhase,
@@ -304,35 +310,35 @@ export function TheorySuggestTab({
   const strip = (sources) =>
     (sources ?? []).map(({ verification, ...rest }) => rest); // eslint-disable-line no-unused-vars
 
-  const accept = (suggestion) => {
+  /** The element a suggestion becomes, whichever way it is answered. */
+  const asElement = (suggestion) => {
     const { text, sources } = resolved(suggestion);
     const wasEdited =
       editing?.suggestion === suggestion &&
       (editing.draft.text !== suggestion.text ||
         editing.draft.sources.length !== suggestion.sources.length);
-    onAddElement({
+    return {
       type: "theory",
       text,
       confidence: suggestion.confidence,
       origin: llmOrigin(wasEdited, model),
       ...(sources.length ? { sources: strip(sources) } : {}),
-    });
-    setEditing(null);
-    setSuggestions((prev) => prev.filter((s) => s !== suggestion));
+    };
   };
 
-  const reject = (suggestion) => {
-    onRejectElements([
-      {
-        type: "theory",
-        text: resolved(suggestion).text,
-        confidence: suggestion.confidence,
-        origin: "llm",
-      },
-    ]);
+  /**
+   * Accepts the suggestion, or adds it as rejected (held false) or withheld
+   * (held neither way): all three put it on the board, references and all,
+   * since a theory held false is still a theory someone developed.
+   */
+  const answer = (add) => (suggestion) => {
+    add(asElement(suggestion));
     setEditing(null);
     setSuggestions((prev) => prev.filter((s) => s !== suggestion));
   };
+  const accept = answer(onAddElement);
+  const reject = answer((el) => onRejectElements([el]));
+  const withhold = answer((el) => onWithholdElements([el]));
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
@@ -389,6 +395,7 @@ export function TheorySuggestTab({
             suggestion={s}
             draft={editing?.suggestion === s ? editing.draft : null}
             onAccept={() => accept(s)}
+            onWithhold={() => withhold(s)}
             onReject={() => reject(s)}
             onModify={() =>
               setEditing({

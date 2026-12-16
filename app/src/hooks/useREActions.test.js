@@ -1190,16 +1190,22 @@ describe("handleRejectElements", () => {
     });
     const el = result.current.state.elements[1];
     expect(el.status).toBe("rejected");
-    expect(el.rejectedRound).toBe(1);
-    expect(el.addedRound).toBe(1);
+    expect(el.rejectedRound).toBe(2);
+    expect(el.addedRound).toBe(2);
+    expect(el.history).toEqual([{ round: 2, type: "rejected" }]);
   });
 
-  it("does not increment state.round", () => {
+  // Rejecting holds the suggestion false, which the simulation and the scores
+  // read: a change of position, so a step of its own, with its own log entry.
+  // It took none when "rejected" only recorded a suggestion declined.
+  it("takes one step, with one log entry for it", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([{ type: "judgment", text: "x", confidence: 0.33, origin: "assistant" }]);
     });
-    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0].round).toBe(2);
   });
 
   it("assigns sequential IDs within the same type in one batch", () => {
@@ -1229,15 +1235,17 @@ describe("handleRejectElements", () => {
     expect(els[3].id).toBe("P2");
   });
 
-  it("uses singular in log for one rejection", () => {
+  it("names what it rejected in the log, as an element added", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
     });
-    expect(result.current.state.log[0].findings).toContain("1 suggestion rejected");
+    const entry = result.current.state.log[0];
+    expect(entry.findings).toBe("J2 was rejected by the user.");
+    expect(entry.changes).toBe("J2 added, its negation held: a");
   });
 
-  it("uses plural in log for multiple rejections", () => {
+  it("names several at once in one entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([
@@ -1245,7 +1253,60 @@ describe("handleRejectElements", () => {
         { type: "judgment", text: "b", confidence: 0.33, origin: "assistant" },
       ]);
     });
-    expect(result.current.state.log[0].findings).toContain("2 suggestions rejected");
+    expect(result.current.state.log[0].findings).toBe("J2, J3 were rejected by the user.");
+  });
+});
+
+// ─── handleWithholdElements ───────────────────────────────────────────────────
+
+// The third answer to a suggestion: on the board, committed neither way —
+// which is what a withdrawn element is to rethon, the scores and coherence.
+describe("handleWithholdElements", () => {
+  it("adds the suggestion withdrawn, as one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([
+        { type: "principle", text: "Undecided", confidence: 0.66, origin: "assistant" },
+      ]);
+    });
+    const el = result.current.state.elements[1];
+    expect(el).toMatchObject({
+      id: "P1",
+      status: "withdrawn",
+      addedRound: 2,
+      text: "Undecided",
+      history: [{ round: 2, type: "withdrawn" }],
+    });
+    expect(el.rejectedRound).toBeUndefined();
+    expect(result.current.state.round).toBe(2);
+  });
+
+  it("logs it as withheld, which the screen reader hears briefly", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
+    });
+    const entry = result.current.state.log[0];
+    expect(entry.findings).toBe("J2 was withheld by the user.");
+    expect(entry.decision).toBe("Withheld");
+    expect(entry.changes).toBe("J2 added, uncommitted: a");
+  });
+
+  it("is undone in one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
+    });
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements).toHaveLength(1);
+    expect(result.current.state.round).toBe(1);
+  });
+
+  it("adds nothing, and takes no step, for an empty list", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleWithholdElements([]));
+    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.log).toHaveLength(0);
   });
 });
 

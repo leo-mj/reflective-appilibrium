@@ -2,7 +2,8 @@
  * @fileoverview Judgment elicitation tab — asks the backend LLM to present
  * questions and thought experiments that may prompt the user to articulate
  * new moral judgments. Each question comes with multiple jointly exhaustive
- * positions; the user accepts the ones they agree with and rejects the rest.
+ * positions; the user accepts each, rejects it (holds it false) or withholds
+ * judgment on it.
  * @module components/JudgmentElicitTab
  */
 
@@ -17,6 +18,7 @@ import { useSuggestionWorkflow } from "../../hooks/useSuggestionWorkflow.js";
 import { useScoreBaseline } from "../../hooks/useScoreBaseline.js";
 import {
   AcceptButton,
+  WithholdButton,
   RejectButton,
   ModifyButton,
   CancelButton,
@@ -42,6 +44,7 @@ import { confidenceLabel } from "../../utils/confidenceLabel.js";
  * @param {{judgment: Object, draft: string}|null} props.editing
  *   The judgment currently being edited and its draft text, or null.
  * @param {Function} props.onAcceptJudgment   Called with the judgment object.
+ * @param {Function} props.onWithholdJudgment Called with the judgment object.
  * @param {Function} props.onRejectJudgment   Called with the judgment object.
  * @param {Function} props.onModify           Called with the judgment object to start editing.
  * @param {Function} props.onModifyChange     Called with the new draft string.
@@ -57,6 +60,7 @@ function SuggestionCard({
   baseline,
   weights,
   onAcceptJudgment,
+  onWithholdJudgment,
   onRejectJudgment,
   onModify,
   onModifyChange,
@@ -165,7 +169,8 @@ function SuggestionCard({
                   onClick={() => onAcceptJudgment(j)}
                   accentColor={C.judgment.accent}
                 />
-                <RejectButton onClick={() => onRejectJudgment(j)} />
+                <WithholdButton onClick={() => onWithholdJudgment(j)} />
+                <RejectButton onClick={() => onRejectJudgment(j)} element />
                 {isEditing ? (
                   <CancelButton onClick={onModifyCancel} />
                 ) : (
@@ -212,12 +217,14 @@ function removeJudgment(suggestions, suggestion, judgment) {
  * @param {Object}   props
  * @param {REState}  props.state
  * @param {Function} props.onAddElement
- * @param {Function} props.onRejectElements
+ * @param {Function} props.onRejectElements    Adds options held false.
+ * @param {Function} props.onWithholdElements  Adds options held neither way.
  */
 export function JudgmentElicitTab({
   state,
   onAddElement,
   onRejectElements,
+  onWithholdElements,
   autoFetch,
   workflowPhase,
   workflowNextPhase,
@@ -265,18 +272,26 @@ export function JudgmentElicitTab({
     setSuggestions((prev) => removeJudgment(prev, suggestion, judgment));
   };
 
-  const reject = (suggestion, judgment) => {
-    onRejectElements([
+  /**
+   * Adds the option as rejected (held false) or withheld (held neither way),
+   * through `answer`: both put it on the board, credited as an accepted one is.
+   */
+  const setAside = (answer) => (suggestion, judgment) => {
+    const wasEdited =
+      editing?.judgment === judgment && editing.draft !== judgment.text;
+    answer([
       {
         type: "judgment",
         text: resolvedText(judgment),
         confidence: judgment.confidence,
-        origin: "llm",
+        origin: llmOrigin(wasEdited, model),
       },
     ]);
     setEditing(null);
     setSuggestions((prev) => removeJudgment(prev, suggestion, judgment));
   };
+  const reject = setAside(onRejectElements);
+  const withhold = setAside(onWithholdElements);
 
   // Counted across questions, not per question: what is left to decide is the
   // number of options, and one question may hold several.
@@ -325,6 +340,7 @@ export function JudgmentElicitTab({
             baseline={baseline}
             weights={weights}
             onAcceptJudgment={(j) => accept(s, j)}
+            onWithholdJudgment={(j) => withhold(s, j)}
             onRejectJudgment={(j) => reject(s, j)}
             onModify={(j) =>
               setEditing({ suggestion: s, judgment: j, draft: j.text })

@@ -204,8 +204,9 @@ def build_judgments_prompt(
 
     Active, withdrawn, and rejected elements are listed separately so the model
     can target genuine gaps rather than re-eliciting already-recorded positions.
-    Rejected elements matter most here: they are suggestions the user has
-    explicitly declined, and omitting them from the prompt makes the model
+    A rejected element is one the user holds false — its negation, as rethon
+    reads it — and a withdrawn one is held neither way: given up, or a
+    suggestion the user withheld judgment on. Omitting either makes the model
     offer them again.
     Only the five most recent log entries are included to stay within token limits.
     """
@@ -239,10 +240,11 @@ Topic: "{topic}"
 Current elements (active):
 {fence(active_lines)}
 
-Previously withdrawn elements (the user held these, then gave them up):
+Withdrawn elements (the user holds these neither true nor false: given up, \
+or offered and left undecided):
 {fence(withdrawn_lines)}
 
-Previously rejected suggestions (the user was offered these and declined them):
+Rejected elements (the user holds these false):
 {fence(rejected_lines)}
 
 Recent notes, by step:
@@ -254,14 +256,15 @@ recorded.
 
 For each question, provide 2–4 possible positions that together cover the main \
 stances a person might hold in response to that question (jointly exhaustive \
-alternatives). The user will accept the positions they agree with and reject the rest.
+alternatives). The user will accept, reject or leave undecided each position.
 
 Guidelines:
 - Target gaps: aspects of the topic the existing judgments do not yet address.
 - Vary the angle: use cases from different ethical traditions, edge cases, \
 near-miss scenarios, or analogies from other domains.
-- Do not re-elicit judgments already present, withdrawn, or rejected. A rejected \
-suggestion has been considered and declined; do not offer it again, in any rephrasing.
+- Do not re-elicit judgments already present, withdrawn, or rejected, in any \
+rephrasing. A rejected element's negation is already the user's judgment, so do \
+not offer that either.
 - Keep questions concise (1–2 sentences) and concrete.
 - Each position should be a stand-alone moral verdict (not a rephrasing of the question).
 - Positions within one question should be mutually exclusive — a user should be \

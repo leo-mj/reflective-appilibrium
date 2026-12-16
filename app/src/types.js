@@ -33,7 +33,7 @@ export {};
  * - `reinstated` — an earlier withdrawal or rejection undone
  * - `revised`    — text (or, for a relation, explanation) changed; carries the
  *                  wording it had *before* this round, as `previousText`
- * - `rejected`   — a suggestion the user declined
+ * - `rejected`   — held false: the reader holds its negation, as rethon reads it
  *
  * @typedef {Object} REHistoryEvent
  * @property {number} round
@@ -46,8 +46,12 @@ export {};
  * Lifecycle status of an element.
  * - `active`    — currently in play
  * - `revised`   — text was changed in a later round; `previousText` and `revisedRound` are set
- * - `withdrawn` — removed from the equilibrium; `reason` and `withdrawnRound` are set
- * - `rejected`  — a declined LLM suggestion; `rejectedRound` is set
+ * - `withdrawn` — held neither true nor false: given up (`reason` set), or a
+ *                 suggestion the reader withheld judgment on
+ * - `rejected`  — held false, its negation being what the reader holds (as
+ *                 rethon reads it): a suggestion rejected, or a negation a
+ *                 simulation's equilibrium held. Files written before Withhold
+ *                 existed hold every declined suggestion so, and are left so
  *
  * - `possible`  — pre-loaded but not yet affirmed by the user; invisible in graph and text tab
  *

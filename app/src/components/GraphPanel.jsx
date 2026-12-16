@@ -150,6 +150,7 @@ export function GraphPanel({
   onQuestionnaireSelectAnswer,
   onScrollToRelations,
   onRejectElements,
+  onWithholdElements,
   onRejectRelations,
   onSaveReview,
   onDiscardReview,
@@ -411,6 +412,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}
@@ -429,6 +431,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}
@@ -447,6 +450,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}

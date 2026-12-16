@@ -7,7 +7,14 @@
 
 import { useContext } from "react";
 import { C } from "../constants/colors.js";
-import { CheckIcon, XIcon, EditIcon, RevertIcon, ChatIcon } from "./Icons.jsx";
+import {
+  CheckIcon,
+  XIcon,
+  EditIcon,
+  RevertIcon,
+  ChatIcon,
+  WithdrawIcon,
+} from "./Icons.jsx";
 import { Tooltip } from "./Tooltip.jsx";
 import { requestLLMSettings, useKeyMissing } from "../utils/llmKey.js";
 import { SampleSuggestionsContext } from "./sampleSuggestions.js";
@@ -52,10 +59,13 @@ export function AcceptButton({ onClick, accentColor }) {
 /**
  * @param {Object}   props
  * @param {Function} props.onClick
+ * @param {boolean}  [props.element]  On a suggested element, which rejecting
+ *   holds false — its negation is what the simulation and the scores read —
+ *   so the hover text says so. Elsewhere it only sets the suggestion aside.
  */
-export function RejectButton({ onClick }) {
+export function RejectButton({ onClick, element = false }) {
   return (
-    <Tooltip text="Reject">
+    <Tooltip text={element ? "Reject: hold it false" : "Reject"}>
       <button
         onClick={onClick}
         style={{
@@ -66,6 +76,32 @@ export function RejectButton({ onClick }) {
         }}
       >
         <XIcon size="11px" />
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The third answer to a suggested element, beside Accept and Reject: it joins
+ * the board withdrawn, committed neither way, as rethon reads a withdrawn
+ * element. Drawn as the element card's Withdraw is, being the same state.
+ *
+ * @param {Object}   props
+ * @param {Function} props.onClick
+ */
+export function WithholdButton({ onClick }) {
+  return (
+    <Tooltip text="Withhold: hold it neither true nor false">
+      <button
+        onClick={onClick}
+        style={{
+          ...CIRCLE_BTN,
+          background: "transparent",
+          border: `1.5px solid ${C.border}`,
+          color: C.dim,
+        }}
+      >
+        <WithdrawIcon size="11px" />
       </button>
     </Tooltip>
   );

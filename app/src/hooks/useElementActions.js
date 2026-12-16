@@ -302,37 +302,69 @@ export function useElementActions({
     }));
   };
 
-  const handleRejectElements = (formDatas) => {
+  /**
+   * Adds suggestions the reader did not accept, as one step: **rejected**,
+   * holding their negation — what rethon, the scores and the simulation read a
+   * rejected element as — or **withheld**, on the board but uncommitted either
+   * way, which is what a withdrawn element is to all three. Both are
+   * commitments the reader can change later, so both are steps; declining a
+   * suggestion used to take none, when "rejected" only recorded that it had
+   * been offered.
+   *
+   * @param {Object[]} formDatas
+   * @param {"rejected"|"withdrawn"} status
+   */
+  const addUnaccepted = (formDatas, status) => {
+    if (!formDatas.length) return;
+    const newRound = state.round + 1;
+    const rejecting = status === "rejected";
     mutate((prev) => {
       let running = prev.elements;
       const newEls = formDatas.map((fd) => {
         const id = nextElementId(running, fd.type);
         const el = {
           id,
-          status: "rejected",
-          addedRound: prev.round,
-          rejectedRound: prev.round,
-          history: [{ round: prev.round, type: "rejected" }],
+          status,
+          addedRound: newRound,
+          ...(rejecting && { rejectedRound: newRound }),
+          history: [{ round: newRound, type: status }],
           ...fd,
         };
         running = [...running, el];
         return el;
       });
+      const ids = newEls.map((e) => e.id);
+      const verb = rejecting ? "rejected" : "withheld";
       return {
         ...prev,
+        round: newRound,
         elements: [...prev.elements, ...newEls],
         log: [
           ...prev.log,
           makeLogEntry(
-            prev.round,
-            `${formDatas.length} suggestion${formDatas.length !== 1 ? "s" : ""} rejected.`,
-            "Rejected",
-            formDatas.map((fd) => fd.text).join("; "),
+            newRound,
+            `${ids.join(", ")} ${ids.length > 1 ? "were" : "was"} ${verb} by the user.`,
+            rejecting ? "Rejected" : "Withheld",
+            newEls
+              .map((e) =>
+                rejecting
+                  ? `${e.id} added, its negation held: ${e.text}`
+                  : `${e.id} added, uncommitted: ${e.text}`,
+              )
+              .join("; "),
           ),
         ],
       };
     });
   };
+
+  /** Suggestions the reader holds false: added as rejected. */
+  const handleRejectElements = (formDatas) =>
+    addUnaccepted(formDatas, "rejected");
+
+  /** Suggestions the reader neither accepts nor rejects: added as withdrawn. */
+  const handleWithholdElements = (formDatas) =>
+    addUnaccepted(formDatas, "withdrawn");
 
   /**
    * Takes up a simulated position, as one step: withdraws, takes up again and
@@ -412,6 +444,7 @@ export function useElementActions({
     handleReinstateElement,
     handleAddElement,
     handleRejectElements,
+    handleWithholdElements,
     handleApplyRethonEquilibrium,
   };
 }

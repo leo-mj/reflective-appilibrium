@@ -69,6 +69,19 @@ questionnaire mode uses this). Only `possible` elements are barred from new
 arguments; withdrawn and rejected ones stay eligible, since a fresh argument is how
 an element earns a second look.
 
+**Three attitudes, as rethon reads them**: active and revised elements are
+accepted; **rejected is held false** — the reader holds its negation, and the
+simulation and the scores take it as one (`_commitment_set` in
+`rethon_scoring.py`); **withdrawn is held neither way**, in the pool but
+uncommitted. So a suggestion on the Judgments, Principles or Theories tab is
+answered **Accept**, **Withhold** (it joins the board withdrawn) or **Reject**
+(rejected), each one step (`addUnaccepted` in `useElementActions`), credited to
+its model as an accepted one is. Reject used to be the only alternative and
+meant only "declined", taking no step; files from then hold every declined
+suggestion as rejected and are **left so** — the simulation has always read
+them as negations. Rejected suggestions of relations and arguments are not
+elements and are untouched by this.
+
 ### Relation types
 
 Two families, both directional, and a pair of elements may carry several at once.

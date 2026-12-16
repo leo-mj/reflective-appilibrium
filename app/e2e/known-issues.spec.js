@@ -230,7 +230,7 @@ test.describe("Fixed defects", () => {
     await expect(page.locator("text=/Elicit Judgments/").first()).toBeVisible();
     await park(page);
 
-    for (const name of ["Accept", "Reject", "Modify"]) {
+    for (const name of ["Accept", "Withhold", "Reject", "Modify"]) {
       await expect(
         page.getByRole("button", { name }).first(),
         `no button named "${name}"`,

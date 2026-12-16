@@ -408,8 +408,9 @@ top-right corner, then a rule and the stats under the statement.
   the line's end on that line's hover or focus only (`.line-actions` in
   `index.css`) — all lines at once made a column of buttons — and always
   where there is no hover. Delete or Backspace on the id does the same.
-  Nothing rejects an element already on the board: "rejected" records a
-  suggestion declined as it was offered (`handleRejectElements`).
+  Nothing rejects an element already on the board yet: only a suggestion
+  is rejected (held false), as it is offered (root `CLAUDE.md`, "Three
+  attitudes").
 - **An argument carries one set of actions**, level with its header row:
   revising or withdrawing any premise acts on the whole argument, and buttons
   on every premise row read as though one could be revised alone. A joint
