@@ -186,12 +186,14 @@ test.describe("Statement cards, with a mouse", () => {
       (before.y + before.height + grown.y + grown.height) / 2,
     );
 
-    const pinned = page
-      .locator("div")
-      .filter({ has: page.getByRole("button", { name: "Revise" }) })
-      .filter({ hasText: new RegExp(`^${id} \\(`) })
-      .last();
-    await expect(pinned).toBeVisible();
+    // Selected: its card heads the text panel, brought out beside the graph,
+    // or is pinned over the canvas where the panel cannot be — the same card
+    // either way (app/CLAUDE.md, "A node clicked on the graph shows this
+    // card").
+    const selectedCard = page
+      .locator(`[data-card="element"][data-card-key="el:${id}"][data-selected]`)
+      .first();
+    await expect(selectedCard).toBeVisible();
   });
 });
 

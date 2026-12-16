@@ -117,6 +117,10 @@ const NAV_SECTIONS = [
   { key: "log", label: "Log", name: "log" },
 ];
 
+/** The arguments' pill, which the relations section takes when it holds the
+ * arguments alone. */
+const ARGUMENTS_PILL = NAV_SECTIONS.find((s) => s.key === "arguments").label;
+
 // ─── TextTab ──────────────────────────────────────────────────────────────────
 
 /** Scrollable text panel rendering the full RE state as structured prose. */
@@ -388,11 +392,13 @@ export function TextTab({
   };
   const navItems = NAV_SECTIONS.map(({ key, label, name }) => {
     // In "hide non-entails" mode the relations section holds the arguments and
-    // is titled as such, so its pill and tooltip have to follow.
+    // is titled as such, so its pill and tooltip have to follow. Its label is
+    // the arguments' own pill's: written out here, it stayed "Arguments" when
+    // that one became "Args", in the view the app opens in.
     const asArguments = key === "relations" && hideNonEntailsRels;
     return {
       key,
-      label: asArguments ? "Arguments" : label,
+      label: asArguments ? ARGUMENTS_PILL : label,
       name: asArguments ? "arguments" : name,
       ...sectionMeta[key],
     };

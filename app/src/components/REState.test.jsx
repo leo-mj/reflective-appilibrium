@@ -67,6 +67,26 @@ describe("the view a visitor lands on", () => {
     expect(screen.queryByText(/Elicit Judgments/)).toBeNull();
   });
 
+  // It opens showing arguments only, which titles the relations section
+  // "Arguments": its pill is the arguments' own, cut to fit the bar. It once
+  // stayed "Arguments" when the other became "Args", and the e2e counts,
+  // which read the short form, came up empty.
+  it("labels the section pills, arguments as Args", () => {
+    open();
+    const labels = screen
+      .getAllByRole("button", { name: /^Jump to / })
+      .map((b) => b.textContent.replace(/\s*\(\d+\)$/, ""));
+    expect(labels).toEqual([
+      "J",
+      "P",
+      "T",
+      "Args",
+      "Groups",
+      "Coherence",
+      "Log",
+    ]);
+  });
+
   it("shows the text panel's search without a trip to the menu", () => {
     const { container } = open();
     expect(container.querySelector('input[type="search"]')).toBeTruthy();

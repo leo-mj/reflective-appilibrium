@@ -13,7 +13,8 @@ test.describe("Analyze tabs", () => {
       await park(page);
 
       // Every tab keeps the header and leaves a populated right-hand panel.
-      await expect(page.locator("h1")).toContainText("Reflective Equilibrium");
+      // The heading is the process's question, with its round and step.
+      await expect(page.locator("h1")).toContainText(/Round \d+ · Step \d+/);
       const length = await page.evaluate(() => document.body.innerText.length);
       expect(length).toBeGreaterThan(200);
     });
