@@ -83,7 +83,10 @@ them as negations. Rejected suggestions of relations and arguments are not
 elements and are untouched by this. **On the board, an element's card offers
 the two states it is not in** — Accept, Withhold, Reject — and Withhold and
 Reject ask for a reason (`app/CLAUDE.md`, "Text panel cards"); relations, with
-no negation to hold, keep Withdraw and Reinstate.
+no negation to hold, keep Withdraw and Reinstate. **Revising a rejected element
+keeps it rejected** (`revisedStatus` in `utils/stateUtils.js`): a new wording or
+confidence refines what is denied, where revising a withheld one accepts it.
+History already folded it so, here and in the backend's `status_at_step`.
 
 ### Relation types
 

@@ -22,8 +22,8 @@ import {
   ARGUMENT_RELATION_TYPES,
   argumentRelationType,
   historyOf,
-  isWithdrawnNow,
   makeLogEntry,
+  revisedStatus,
   withUserEdit,
 } from "./stateUtils.js";
 
@@ -152,15 +152,17 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
   const reworded = wording !== kept.text;
   const keptNext = { ...kept, confidence };
   if (reworded) {
+    // A rejected element stays rejected, as any revision leaves it.
+    const { status, reinstates } = revisedStatus(kept);
     Object.assign(keptNext, {
       text: wording,
       origin: withUserEdit(kept.origin),
-      status: "revised",
+      status,
       previousText: kept.text,
       revisedRound: round,
       history: [
         ...historyOf(kept),
-        ...(isWithdrawnNow(kept) ? [{ round, type: "reinstated" }] : []),
+        ...(reinstates ? [{ round, type: "reinstated" }] : []),
         { round, type: "revised", previousText: kept.text },
       ],
     });

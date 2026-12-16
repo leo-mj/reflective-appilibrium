@@ -526,6 +526,10 @@ top-right corner, then a rule and the stats under the statement.
   (`handleSetConfidence`). **A revision, here as in the Revise dialog**: the
   element is held otherwise than it was. It is marked revised and reinstated
   if it was withdrawn, as any revision is (`reviseElement` in `stateUtils`).
+  **A rejected one stays rejected**, reason and all (`revisedStatus`): the
+  revision refines what is denied and takes nothing back. Its Status field
+  still says "Rejected" (`statusTag`), the rewording being on its
+  previous-wording panel.
   **Only a change of wording records a previous wording**, on the history
   event and on the element. A revision of confidence alone records none, in
   either place, and the element keeps the wording an earlier rewording

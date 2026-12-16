@@ -184,16 +184,24 @@ const DATED_STATUSES = new Set(["withdrawn", "rejected", "revised"]);
  * then, not by a later one: withdrawn in round 2, reinstated in 4 and withdrawn
  * again in 6 reads as withdrawn since 2 when viewing round 3.
  *
+ * A rejection still standing keeps the label through a later revision, which
+ * refines what is denied without accepting it ({@link revisedStatus}): the
+ * revision is on the card's previous-wording panel.
+ *
  * @param {REElement|RERelation} item
  * @param {number} [round] - The round being viewed. Defaults to the whole history.
  * @returns {{ type: string, round: number }|null} Null for an untouched item.
  */
 export function statusTag(item, round = Infinity) {
   let last = null;
+  let rejection = null;
   for (const ev of historyOf(item)) {
     if (ev.round > round) break;
     last = ev;
+    if (ev.type === "rejected") rejection = ev;
+    else if (ev.type !== "revised") rejection = null;
   }
+  if (rejection) return { type: "rejected", round: rejection.round };
   if (last) return { type: last.type, round: last.round };
   // Nothing recorded. A hand-written state may still carry a status that names
   // an event, so label it — just without a round to date it by. In playback the
@@ -517,6 +525,7 @@ export const ARGUMENT_RELATION_TYPES = new Set([
  *
  * A withdrawn element is reinstated first: premises may be withdrawn ones, and
  * a revision that left the withdrawal open would contradict its own status.
+ * A rejected one stays rejected ({@link revisedStatus}).
  *
  * @param {REElement} el
  * @param {string}    text
@@ -525,6 +534,24 @@ export const ARGUMENT_RELATION_TYPES = new Set([
  */
 export function rewordElement(el, text, step) {
   return reviseElement(el, { text, origin: withUserEdit(el.origin) }, step);
+}
+
+/**
+ * What a revision leaves an element as. Held, or withheld — a revision
+ * brings a withdrawn element back, the reader holding it otherwise than
+ * before — it is `revised`, reinstated first where it was withdrawn. **A
+ * rejected element stays rejected**: revising its wording or confidence
+ * refines what the reader denies, and takes nothing back. History folds it so
+ * already (`foldHistory`, and `status_at_step` in the backend): a revision
+ * marks only an active element revised.
+ *
+ * @param {REElement} el
+ * @returns {{ status: string, reinstates: boolean }}
+ */
+export function revisedStatus(el) {
+  if (el.status === "rejected")
+    return { status: "rejected", reinstates: false };
+  return { status: "revised", reinstates: isWithdrawnNow(el) };
 }
 
 /**
@@ -538,7 +565,8 @@ export function rewordElement(el, text, step) {
  * wording, still the one it replaced, rather than putting up the current
  * wording as though it were an old one.
  *
- * A withdrawn element is reinstated first, as {@link rewordElement} says.
+ * A withdrawn element is reinstated first, as {@link rewordElement} says. A
+ * rejected one stays rejected ({@link revisedStatus}).
  *
  * @param {REElement} el
  * @param {Partial<REElement>} fields
@@ -547,14 +575,15 @@ export function rewordElement(el, text, step) {
  */
 export function reviseElement(el, fields, step) {
   const reworded = fields.text !== undefined && fields.text !== el.text;
+  const { status, reinstates } = revisedStatus(el);
   return {
     ...el,
     ...fields,
-    status: "revised",
+    status,
     ...(reworded && { previousText: el.text }),
     revisedRound: step,
     history: withEvent(
-      isWithdrawnNow(el)
+      reinstates
         ? { ...el, history: withEvent(el, { round: step, type: "reinstated" }) }
         : el,
       {

@@ -127,6 +127,30 @@ describe("mergeElementPair", () => {
     expect(entry.changes).toContain("confidence: 0.7 → 0.9");
   });
 
+  it("keeps a rejected element rejected when its wording is revised", () => {
+    const rejectedJ1 = {
+      ...state,
+      elements: state.elements.map((e) =>
+        e.id === "J1"
+          ? {
+              ...e,
+              status: "rejected",
+              history: [{ round: 2, type: "rejected" }],
+            }
+          : e,
+      ),
+    };
+    const out = mergeElementPair(rejectedJ1, {
+      keepId: "J1",
+      removeId: "J3",
+      text: "Lying to friends is wrong.",
+      confidence: 0.7,
+    });
+    const j1 = out.elements.find((e) => e.id === "J1");
+    expect(j1.status).toBe("rejected");
+    expect(j1.history.map((ev) => ev.type)).toEqual(["rejected", "revised"]);
+  });
+
   it("does not revise an element whose wording is kept as it was", () => {
     const j1 = merge().elements.find((e) => e.id === "J1");
     expect(j1.history).toBeUndefined();

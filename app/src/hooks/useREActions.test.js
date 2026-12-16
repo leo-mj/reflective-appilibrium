@@ -452,6 +452,35 @@ describe("handleEditSave", () => {
     expect(el.reason).toBeUndefined();
   });
 
+  it("keeps a rejected element rejected, and its reason", () => {
+    const rejected = makeEl({
+      status: "rejected",
+      reason: "Too strong",
+      history: [{ round: 1, type: "rejected", reason: "Too strong" }],
+    });
+    const { result } = renderHook(() =>
+      useREActions(baseState({ elements: [rejected] })),
+    );
+    act(() => result.current.handleEditRequest("J1"));
+    act(() => {
+      result.current.handleEditSave({
+        text: "Narrower",
+        confidence: 1.0,
+        type: "judgment",
+        origin: "user",
+      });
+    });
+    const el = result.current.state.elements[0];
+    expect(el).toMatchObject({
+      status: "rejected",
+      reason: "Too strong",
+      text: "Narrower",
+    });
+    expect(el.history.slice(1)).toEqual([
+      { round: 2, type: "revised", previousText: "Original text" },
+    ]);
+  });
+
   it("increments state.round", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => result.current.handleEditRequest("J1"));
@@ -2331,6 +2360,27 @@ describe("handleSetConfidence", () => {
       { round: 2, type: "reinstated" },
       { round: 2, type: "revised" },
     ]);
+  });
+
+  it("keeps a rejected element rejected", () => {
+    const { result } = renderHook(() =>
+      useREActions(
+        baseState({
+          elements: [
+            makeEl({
+              status: "rejected",
+              reason: "Too strong",
+              history: [{ round: 1, type: "rejected", reason: "Too strong" }],
+            }),
+          ],
+        }),
+      ),
+    );
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("rejected");
+    expect(el.reason).toBe("Too strong");
+    expect(el.history.slice(1)).toEqual([{ round: 2, type: "revised" }]);
   });
 
   it("records nothing for the confidence it already has", () => {

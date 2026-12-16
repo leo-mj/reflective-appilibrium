@@ -14,7 +14,7 @@ import {
   editChanges,
   makeLogEntry,
   historyOf,
-  isWithdrawnNow,
+  revisedStatus,
   withEvent,
   withUserEdit,
 } from "../utils/stateUtils.js";
@@ -79,13 +79,15 @@ export function useElementActions({
     const { withdrawnRound, reinstatedRound, withdrawals, reason, ...oldElBase } =
       oldEl;
     // Revising a withdrawn element brings it back, so record that too rather
-    // than silently dropping the withdrawal as the legacy fields did.
+    // than silently dropping the withdrawal as the legacy fields did. A
+    // rejected one stays rejected (`revisedStatus`).
     const textChanged = formData.text !== oldEl.text;
+    const { status, reinstates } = revisedStatus(oldEl);
     // A previous wording only where the wording changed (`reviseElement`):
     // confidence alone is a revision, but replaced no wording.
     const history = [
       ...historyOf(oldEl),
-      ...(isWithdrawnNow(oldEl) ? [{ round: newRound, type: "reinstated" }] : []),
+      ...(reinstates ? [{ round: newRound, type: "reinstated" }] : []),
       {
         round: newRound,
         type: "revised",
@@ -104,7 +106,9 @@ export function useElementActions({
       ...oldElBase,
       ...formData,
       origin,
-      status: "revised",
+      status,
+      // A rejection still stands, and its reason with it.
+      ...(status === "rejected" && reason !== undefined && { reason }),
       ...(textChanged && { previousText: oldEl.text }),
       revisedRound: newRound,
       history,

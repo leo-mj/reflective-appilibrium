@@ -443,6 +443,28 @@ describe("ElementCard metadata order", () => {
     );
     expect(container.textContent).toContain("Rejected: It proves too much");
   });
+
+  // A revision refines what is denied, and the rejection still stands.
+  it("names a rejection still standing after a rewording, beside its previous wording", () => {
+    const { container } = renderIn(
+      <ElementCard
+        e={el({
+          status: "rejected",
+          reason: "It proves too much",
+          previousText: "Torture is bad.",
+          revisedRound: 5,
+          history: [
+            { round: 4, type: "rejected", reason: "It proves too much" },
+            { round: 5, type: "revised", previousText: "Torture is bad." },
+          ],
+        })}
+        dim={false}
+      />,
+    );
+    expect(stat(container, "Status")).toBe("Rejected · Step 4");
+    expect(container.textContent).toContain("Revised at step 5");
+    expect(container.textContent).toContain("Rejected: It proves too much");
+  });
 });
 
 // ─── The keys between the three states ────────────────────────────────────────

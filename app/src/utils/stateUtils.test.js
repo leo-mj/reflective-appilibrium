@@ -19,6 +19,8 @@ import {
   reviewsOf,
   newReviewId,
   reviseElement,
+  rewordElement,
+  revisedStatus,
   lastRewordingRound,
 } from "./stateUtils.js";
 
@@ -58,6 +60,68 @@ describe("a revision that replaced no wording", () => {
     expect(lastRewordingRound(again)).toBe(4);
     expect(lastRewordingRound(again, 3)).toBe(2);
     expect(lastRewordingRound(el)).toBeUndefined();
+  });
+});
+
+describe("revising a rejected element", () => {
+  const rejected = {
+    id: "J1",
+    type: "judgment",
+    status: "rejected",
+    confidence: 0.66,
+    origin: "user",
+    text: "First",
+    addedRound: 1,
+    reason: "Too strong",
+    history: [{ round: 2, type: "rejected", reason: "Too strong" }],
+  };
+
+  it("keeps it rejected, its reason with it, and reinstates nothing", () => {
+    // A revision refines what is denied; it takes nothing back.
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(reworded).toMatchObject({
+      status: "rejected",
+      reason: "Too strong",
+      previousText: "First",
+      revisedRound: 3,
+    });
+    expect(reworded.history.slice(1)).toEqual([
+      { round: 3, type: "revised", previousText: "First" },
+    ]);
+    const confident = reviseElement(rejected, { confidence: 0.33 }, 3);
+    expect(confident.status).toBe("rejected");
+    expect(confident.history.map((ev) => ev.type)).toEqual([
+      "rejected",
+      "revised",
+    ]);
+  });
+
+  it("folds the same way in playback", () => {
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(asOfRound(reworded, 3).status).toBe("rejected");
+    expect(asOfRound(reworded, 3).reason).toBe("Too strong");
+  });
+
+  it("is labelled by the rejection that still stands", () => {
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(statusTag(reworded)).toEqual({ type: "rejected", round: 2 });
+  });
+
+  it("leaves a withheld element to be reinstated, as before", () => {
+    const withheld = {
+      ...rejected,
+      status: "withdrawn",
+      history: [{ round: 2, type: "withdrawn" }],
+    };
+    expect(revisedStatus(withheld)).toEqual({
+      status: "revised",
+      reinstates: true,
+    });
+    const held = { ...rejected, status: "active", history: [] };
+    expect(revisedStatus(held)).toEqual({
+      status: "revised",
+      reinstates: false,
+    });
   });
 });
 
@@ -288,6 +352,26 @@ describe("statusTag", () => {
     expect(statusTag(cycled, 3)).toEqual({ type: "withdrawn", round: 2 });
     expect(statusTag(cycled, 5)).toEqual({ type: "reinstated", round: 4 });
     expect(statusTag(cycled, 6)).toEqual({ type: "withdrawn", round: 6 });
+  });
+
+  it("keeps a standing rejection through a revision, not past an acceptance", () => {
+    const history = [
+      { round: 2, type: "rejected" },
+      { round: 4, type: "revised" },
+    ];
+    expect(statusTag({ status: "rejected", history })).toEqual({
+      type: "rejected",
+      round: 2,
+    });
+    const accepted = [
+      ...history,
+      { round: 5, type: "reinstated" },
+      { round: 6, type: "revised" },
+    ];
+    expect(statusTag({ status: "revised", history: accepted })).toEqual({
+      type: "revised",
+      round: 6,
+    });
   });
 
   it("reads the legacy scalar fields", () => {
