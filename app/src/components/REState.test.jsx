@@ -11,6 +11,7 @@ import {
   fireEvent,
   waitFor,
   act,
+  within,
 } from "@testing-library/react";
 
 import REState from "./REState.jsx";
@@ -527,6 +528,92 @@ describe("Escape", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(j1Badge().getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+// One polite live region, mounted empty from the start, says each change.
+describe("what a screen reader hears", () => {
+  const region = () => document.body.querySelector("[data-live-region]");
+  const j1Card = () =>
+    screen
+      .getAllByRole("button", { name: "Select J1" })[0]
+      .closest('[data-card="element"]');
+  const reword = (text) => {
+    fireEvent.click(j1Card().querySelector(".card-statement"));
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  };
+
+  it("is a live region there before anything is said", () => {
+    open();
+    expect(region().getAttribute("role")).toBe("status");
+    expect(region().getAttribute("aria-live")).toBe("polite");
+    expect(region().textContent).toBe("");
+  });
+
+  it("says a change made in place in the notice's words, and nothing more", () => {
+    open();
+    reword("J1, reworded.");
+    expect(region().textContent).toBe("J1 reworded");
+    // Said once: the notice itself is no live region.
+    expect(
+      document.body.querySelector("[data-undo-notice]").getAttribute("role"),
+    ).toBeNull();
+  });
+
+  it("says what Ctrl+Z took away and what redo brought back, in the same words", () => {
+    open();
+    // The notice's words, "J1: confidence set to …", are not the log entry's
+    // ("J1's confidence was changed by the user."): undo and redo say the
+    // ones the change was said in.
+    fireEvent.click(
+      within(j1Card()).getByRole("button", { name: /^Confidence of J1:/ }),
+    );
+    const preset = within(
+      screen.getByRole("group", { name: "Confidence of J1" }),
+    )
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-pressed") === "false");
+    fireEvent.click(preset);
+    const said = region().textContent;
+    expect(said).toMatch(/^J1: confidence set to /);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe(`Undone: ${said}`);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true, shiftKey: true });
+    expect(region().textContent).toBe(`Redone: ${said}`);
+  });
+
+  it("says a change with no notice as its log entry, made brief", () => {
+    open();
+    // The Revise dialog's save leaves no notice: "J1 was edited by the user."
+    const reviseInDialog = (text) => {
+      fireEvent.click(within(j1Card()).getByRole("button", { name: "Revise" }));
+      const dialog = screen.getByRole("dialog");
+      fireEvent.change(dialog.querySelector("textarea"), {
+        target: { value: text },
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    };
+    reviseInDialog("J1, revised.");
+    expect(region().textContent).toBe("J1 edited");
+
+    // A step undone, and another made at its number, is a different change:
+    // its undoing is not told in the words of the one before.
+    reword("J1, reworded.");
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    reviseInDialog("J1, revised again.");
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe("Undone: J1 edited");
+  });
+
+  it("says nothing when there is nothing to undo", () => {
+    open();
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe("");
+    // Nor does the press linger to make the next change read as an undo.
+    reword("J1, reworded.");
+    expect(region().textContent).toBe("J1 reworded");
   });
 });
 

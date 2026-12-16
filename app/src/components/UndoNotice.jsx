@@ -64,7 +64,10 @@ export function UndoNotice({ notice, anchor, onUndo, onClose }) {
       }}
     >
       <div
-        role="status"
+        // No live region of its own: it arrives already holding its text,
+        // which most screen readers never announce, and its buttons were read
+        // out with it. `LiveRegion` says the change, with the shortcut that
+        // undoes it.
         data-undo-notice
         onPointerEnter={hold}
         onPointerLeave={release}

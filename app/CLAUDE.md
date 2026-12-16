@@ -967,6 +967,29 @@ Tab stops, and the thirtieth over a hundred presses away.
   or the one before the last (`keep(key, { orNeighbour: true })`), rather
   than to the page. The list holds on to that through a dialog the card
   opened, since the change comes when it closes.
+- **Every change is said to a screen reader**, through one polite live
+  region (`LiveRegion`, mounted empty with `REState` and only its words
+  changing — a region that arrives holding its text is one most screen
+  readers never announce). A change made with the keyboard lands where the
+  reader is not: Delete hands the focus to the next card, Ctrl+Z changes a
+  list and a graph the focus is nowhere near. **What it says is read off the
+  state** (`useStepAnnouncer`, `utils/stepAnnouncement.js`), so the add bar,
+  an assist tab's Accept and a card are all covered without each handler
+  speaking. **Briefly**, since it is said after every change: a new step is
+  the undo notice's words where it left one ("J3 withdrawn"), else its log
+  entry made brief (`brief` — the first sentence, without "by the user" or
+  where it was done: "J3 added"). **No undo hint**: "Undo with Command+Z"
+  after every change was dropped as noise, Ctrl/⌘+Z being the one shortcut a
+  screen reader user can be counted on to know. Undo and redo name the step
+  in the words it was said in ("Undone: J3 withdrawn"; the hook keeps them by
+  step, since a notice can say what its log entry does not — the log names a
+  withdrawn argument by its internal id), and say which they are as they are
+  pressed (`mark`), only when there is something to undo or redo, or the
+  next change would be told as one. A round closed is said as one, by
+  hand or by the workflow. An import or a jump of more than a step says
+  nothing. **The undo notice is no live region any more**: it was a
+  `role="status"` mounted with its text, and its Undo and Dismiss were read
+  with it.
 - **Groups and Coherence are in the list too**, each a section
   (`data-card-section` "groups" and "coherence", `data-folded` as the type
   sections), so the arrows and Page Down/Up reach them. **A group is a card**

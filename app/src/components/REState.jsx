@@ -46,6 +46,8 @@ import { GroupModal } from "./user_edits/GroupModal.jsx";
 import { AddBar } from "./user_edits/AddBar.jsx";
 import { ModalShell } from "./user_edits/ModalShell.jsx";
 import { UndoNotice } from "./UndoNotice.jsx";
+import { LiveRegion } from "./LiveRegion.jsx";
+import { useStepAnnouncer } from "../hooks/useStepAnnouncer.js";
 import { DEFAULT_WEIGHTS } from "../constants/simulationWeights.js";
 
 /**
@@ -210,6 +212,22 @@ export default function REState({
   };
   // Dropped in render rather than in an effect, as a stale pin is in Graph.
   if (notice && state.round !== notice.step) setNotice(null);
+  // Every change said to a screen reader (`LiveRegion`), the notice's words
+  // where there is one. Undo and redo say which they are as they are pressed,
+  // and only when there is something to undo or redo, or the next change
+  // would be told as one.
+  const announcer = useStepAnnouncer(state, notice);
+  const markStep = announcer.mark;
+  const undo = useCallback(() => {
+    if (!canUndo) return;
+    markStep("undo");
+    handleUndo();
+  }, [canUndo, markStep, handleUndo]);
+  const redo = useCallback(() => {
+    if (!canRedo) return;
+    markStep("redo");
+    handleRedo();
+  }, [canRedo, markStep, handleRedo]);
   /** How a notice names a relation: an argument by its premises. */
   const relationName = (rel) => {
     const argument = argumentRelationsOf(state.relations, rel);
@@ -338,22 +356,15 @@ export default function REState({
 
       if (isRedo) {
         e.preventDefault();
-        handleRedo();
+        redo();
       } else if (isUndo) {
         e.preventDefault();
-        handleUndo();
+        undo();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [
-    handleUndo,
-    handleRedo,
-    handleSelectNode,
-    tourActive,
-    selected,
-    selectedRel,
-  ]);
+  }, [undo, redo, handleSelectNode, tourActive, selected, selectedRel]);
 
   const dims = useWindowSize();
   // Through the hook rather than a comparison written out here: it is the app's
@@ -855,9 +866,9 @@ export default function REState({
         workflowLoops={workflowLoops}
         onStartWorkflow={startWorkflow}
         onStopWorkflow={stopWorkflow}
-        onUndo={handleUndo}
+        onUndo={undo}
         canUndo={canUndo}
-        onRedo={handleRedo}
+        onRedo={redo}
         canRedo={canRedo}
         showTabNav={showTabNav}
         setShowTabNav={setShowTabNav}
@@ -1002,11 +1013,12 @@ export default function REState({
           anchor={notice.anchor}
           onUndo={() => {
             setNotice(null);
-            handleUndo();
+            undo();
           }}
           onClose={() => setNotice(null)}
         />
       )}
+      <LiveRegion message={announcer.message} />
     </main>
   );
 }
