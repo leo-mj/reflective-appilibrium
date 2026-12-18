@@ -181,9 +181,18 @@ export function collapsePremises(key, links) {
   return premises.map((r) => ({ ...r, type }));
 }
 
-/** What makes two arguments the same argument: type, premise set, conclusion. */
-export const argumentSignature = (rels) =>
-  `${rels[0].type}|${[...new Set(rels.map((r) => r.from))].sort().join(",")}|${rels[0].to}`;
+/**
+ * What makes two arguments the same argument: type, premise set, conclusion.
+ * A relation that is no argument is the same one only with the same
+ * explanation too: one statement can support another in more than one way,
+ * and the explanation is what tells them apart.
+ */
+export const argumentSignature = (rels) => {
+  const base = `${rels[0].type}|${[...new Set(rels.map((r) => r.from))].sort().join(",")}|${rels[0].to}`;
+  return rels.length === 1 && !rels[0].argumentId
+    ? `${base}|${(rels[0].explanation ?? "").trim()}`
+    : base;
+};
 
 /**
  * Merges `incoming` into `current` as one new round, with a log entry recording

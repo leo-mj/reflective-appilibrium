@@ -448,7 +448,9 @@ because the incoming log's prose names ids that no longer exist.
 Elements of the same type and wording (whitespace aside) are **fused**: the current
 copy is kept untouched, incoming relations are re-pointed at it, and each pair is
 named in the log. Relations and arguments that fusing turns into duplicates or
-loops are dropped; two premises fused into one element are one premise, the
+loops are dropped — a relation that is no argument being a duplicate only with
+the same explanation, which is what tells two supports between the same pair
+apart (`argumentSignature`); two premises fused into one element are one premise, the
 argument retyped for how many are left (`collapsePremises`, which
 `mergeElementPair` shares). Links a revision replaced (`supersededBy`) are
 not brought in, being the incoming process's record rather than its position. Incoming groups are renumbered, and lose any member the current

@@ -306,6 +306,27 @@ describe("mergeStates", () => {
     expect(out.log.at(-1).findings).toMatch(/2 incoming relations dropped/);
   });
 
+  // One statement can support another in more than one way; the explanation
+  // is what tells two such relations apart.
+  it("keeps a relation held here when the incoming one explains it otherwise", () => {
+    const here = {
+      ...current,
+      relations: [rel("P1", "J1", "supports", { explanation: "Deception wrongs." })],
+    };
+    const incoming = process({
+      elements: [el("J1", "Lying is wrong."), el("P1", "Never deceive.")],
+      relations: [
+        rel("P1", "J1", "supports", { explanation: "It breaks trust." }),
+        rel("P1", "J1", "supports", { explanation: " Deception wrongs. " }),
+      ],
+    });
+    const out = mergeStates(here, incoming);
+    expect(out.relations.map((r) => r.explanation)).toEqual([
+      "Deception wrongs.",
+      "It breaks trust.",
+    ]);
+  });
+
   // A superseded link is the record, not the position (audit L7b).
   it("leaves out the links a revision had replaced", () => {
     const incoming = process({
