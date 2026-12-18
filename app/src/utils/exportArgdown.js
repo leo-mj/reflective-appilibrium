@@ -240,7 +240,9 @@ function argumentsSection(args) {
  * Renders `state` as an Argdown document.
  *
  * `possible` elements — options offered but never affirmed — are left out, and
- * so is every relation touching one. Withdrawn and rejected relations are kept
+ * so is every relation touching one, and every argument one is a premise or the
+ * conclusion of: written without it, "J1 and J2 jointly entail P1" would read
+ * "J1 entails P1", an argument nobody made. Withdrawn and rejected relations are kept
  * as comments, so the record survives without entering the map.
  *
  * @param {REState} state
@@ -252,8 +254,22 @@ export function buildArgdown(state) {
   const ids = new Set(elements.map((e) => e.id));
   // Not the premise links a revision replaced: the map is the position, and
   // those would reappear in it as a withdrawn copy of an argument it still has.
-  const relations = state.relations.filter(
-    (r) => ids.has(r.from) && ids.has(r.to) && !isSupersededAt(r, state.round),
+  const current = state.relations.filter((r) => !isSupersededAt(r, state.round));
+  const touchesDropped = (r) => !ids.has(r.from) || !ids.has(r.to);
+  const droppedArguments = new Set(
+    current
+      .filter((r) => r.argumentId && ARGUMENT_RELATION_TYPES.has(r.type))
+      .filter(touchesDropped)
+      .map((r) => r.argumentId),
+  );
+  const relations = current.filter(
+    (r) =>
+      !touchesDropped(r) &&
+      !(
+        r.argumentId &&
+        ARGUMENT_RELATION_TYPES.has(r.type) &&
+        droppedArguments.has(r.argumentId)
+      ),
   );
 
   const dialectical = relations.filter(
