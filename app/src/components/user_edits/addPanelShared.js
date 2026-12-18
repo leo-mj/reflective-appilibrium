@@ -297,7 +297,11 @@ const TOO_FEW = "Add two elements first";
  * @param {RERelation[]} [relations] - Those held, so a repeat is refused.
  * @returns {{valid: boolean, complaint: string|null}}
  */
-export function checkRelation({ from, to, type }, elementCount, relations = []) {
+export function checkRelation(
+  { from, to, type },
+  elementCount,
+  relations = [],
+) {
   if (elementCount < 2) return { valid: false, complaint: TOO_FEW };
   if (!from || !to) return { valid: false, complaint: null };
   if (from === to) return { valid: false, complaint: "From ≠ To" };
