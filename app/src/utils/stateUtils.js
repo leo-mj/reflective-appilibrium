@@ -342,24 +342,33 @@ export const ELEMENT_EDIT_FIELDS = ["type", "confidence", "origin", "text"];
 export const RELATION_EDIT_FIELDS = ["type", "explanation"];
 
 /**
- * Constructs a round log entry object.
+ * Constructs a log entry: one per step.
  *
- * @param {number} round    - Round number this entry documents.
- * @param {string} findings - Observation or reason for the change.
- * @param {string} decision - Short label for what was done (e.g. `"Added"`).
- * @param {string} changes  - Human-readable summary of the change.
+ * Each field says one thing. `changes` is the step, in the line every entry
+ * has and every reader is shown; `findings` is only what that line cannot
+ * say — what an import left out, what a merge fused, the simulation run — and
+ * empty for an ordinary edit; `decision` is the kind of entry. Entries used
+ * to restate their change as a sentence in `findings` and carry an `options`
+ * that was always empty; files from then keep both, and `logDetails` leaves
+ * the restatements unshown.
+ *
+ * @param {number} round      - The step this entry documents.
+ * @param {string} decision   - The kind of entry (e.g. `"Added"`).
+ * @param {string} changes    - The step, in one line.
+ * @param {string} [findings] - What the line does not say, if anything.
  * @returns {RELogEntry}
  */
-export function makeLogEntry(round, findings, decision, changes) {
-  return { round, findings, options: "", decision, changes };
+export function makeLogEntry(round, decision, changes, findings = "") {
+  return { round, findings, decision, changes };
 }
 
 /**
- * The entries whose `findings` say what their `changes` do not, by their
- * `decision`: an Argdown import (what it left out and how it read the map), a
- * process merge (what was fused and dropped), a merge of two elements (which
- * and why) and an applied simulation (the run, enough to repeat it). Every
- * other entry's findings restate its change as a sentence, and are not shown.
+ * The kinds whose `findings` say what their `changes` do not: an Argdown
+ * import (what it left out and how it read the map), a process merge (what
+ * was fused and dropped), a merge of two elements (which and why) and an
+ * applied simulation (the run, enough to repeat it). No other kind writes
+ * findings now; in files from before, every other entry's findings restate
+ * its change as a sentence, and are not shown.
  */
 const DETAILED_DECISIONS = new Set([
   "Imported",

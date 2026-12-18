@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useREActions } from "./useREActions.js";
 import { textAtRound, isWithdrawnNow } from "../utils/stateUtils.js";
+import { brief } from "../utils/stepAnnouncement.js";
 import { makeEmptyState } from "../state.js";
 
 // The real validator stays: the Argdown reader validates what it builds with it.
@@ -255,7 +256,7 @@ describe("handleAddNewArgument", () => {
       ["P1", "J1"],
       ["P2", "J1"],
     ]);
-    expect(log.at(-1).findings).toContain("with P2");
+    expect(log.at(-1).changes).toBe("P2 added; P1, P2 → J1 (jointly_entails) added");
   });
 
   it("is undone in one step", () => {
@@ -620,21 +621,17 @@ describe("handleReviseElementText", () => {
     expect(p1.status).toBe("active");
   });
 
-  // The text panel's click-to-reword: one step, logged as made there, and
+  // The text panel's click-to-reword: one step, logged as a revision, and
   // undone in one.
-  it("logs the wording it is given, as one undoable step", () => {
+  it("logs the rewording as one undoable step", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() =>
-      result.current.handleReviseElementText(
-        "J1",
-        "Reworded text",
-        "J1 was reworded by the user in the text panel.",
-      ),
-    );
+    act(() => result.current.handleReviseElementText("J1", "Reworded text"));
     expect(result.current.state.log).toHaveLength(1);
-    expect(result.current.state.log[0].findings).toBe(
-      "J1 was reworded by the user in the text panel.",
-    );
+    expect(result.current.state.log[0]).toMatchObject({
+      findings: "",
+      decision: "Revised",
+      changes: "J1 — text: Original text → Reworded text",
+    });
     act(() => result.current.handleUndo());
     expect(result.current.state.elements[0].text).toBe("Original text");
     expect(result.current.state.round).toBe(1);
@@ -693,8 +690,8 @@ describe("handleRelationRevise", () => {
       expect(rel.argumentId).toBe("a1");
       expect(rel.status).toBe("revised");
     }
-    expect(result.current.state.log.at(-1).findings).toBe(
-      "Argument J1, J2 → P1 was revised by the user.",
+    expect(result.current.state.log.at(-1).changes).toMatch(
+      /^Argument J1, J2 → P1 — type: jointly_entails → jointly_precludes; /,
     );
   });
 
@@ -900,8 +897,9 @@ describe("handleApplyRethonEquilibrium", () => {
     );
     expect(result.current.state.round).toBe(2);
     const { changes: logged } = result.current.state.log.at(-1);
-    expect(logged).toContain("Withdrawn: J2");
-    expect(logged).toContain("Taken up again: J3");
+    expect(logged).toBe(
+      "Rethon equilibrium applied: J2 withdrawn; J3 taken up again",
+    );
   });
 
   it("records the run, so it can be reproduced from the log", () => {
@@ -920,7 +918,7 @@ describe("handleApplyRethonEquilibrium", () => {
       ),
     );
     expect(result.current.state.log.at(-1).findings).toBe(
-      "Rethon simulation applied (depth 2; weights: account 0.35, systematicity 0.55, faithfulness 0.10; achievement 0.683 → 0.954).",
+      "Simulation run: depth 2; weights: account 0.35, systematicity 0.55, faithfulness 0.10; achievement 0.683 → 0.954.",
     );
   });
 
@@ -1091,6 +1089,7 @@ describe("handleWithdrawConfirm", () => {
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log).toHaveLength(1);
     expect(result.current.state.log[0].decision).toBe("Withdrawn");
+    expect(result.current.state.log[0].changes).toBe("J1 withdrawn");
   });
 
   it("clears withdrawingId after confirm", () => {
@@ -1134,10 +1133,11 @@ describe("handleRejectConfirm", () => {
       { round: 2, type: "rejected", reason: "It proves too much" },
     ]);
     expect(result.current.state.round).toBe(2);
-    expect(result.current.state.log[0]).toMatchObject({
+    expect(result.current.state.log[0]).toEqual({
       round: 2,
-      findings: "J1 was rejected by the user.",
+      findings: "",
       decision: "Rejected",
+      changes: "J1 rejected",
     });
     expect(result.current.rejectingId).toBeNull();
   });
@@ -1162,9 +1162,7 @@ describe("handleRejectConfirm", () => {
     act(() => result.current.handleRejectConfirm("J1", ""));
     act(() => result.current.handleReinstateElement("J1"));
     expect(result.current.state.elements[0].status).toBe("active");
-    expect(result.current.state.log[1].findings).toBe(
-      "J1 was rejected earlier and has been reinstated by the user.",
-    );
+    expect(result.current.state.log[1].changes).toBe("J1 reinstated");
   });
 
   it("is undone in one step", () => {
@@ -1245,6 +1243,25 @@ describe("handleWithdrawRelRequest", () => {
     act(() => result.current.handleWithdrawRelRequest(rel));
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log[0].decision).toBe("Withdrawn");
+    expect(result.current.state.log[0].changes).toBe("J1 → P1 (supports) withdrawn");
+  });
+
+  // An argument's id means nothing to a reader: the log names its premises.
+  it("names an argument by its premises, withdrawn and reinstated", () => {
+    const state = baseState({
+      elements: [makeEl({ id: "J2", text: "Second" }), ...baseState().elements],
+      relations: [
+        makeRel({ from: "J2", type: "jointly_entails", argumentId: "a1" }),
+        makeRel({ type: "jointly_entails", argumentId: "a1" }),
+      ],
+    });
+    const { result } = renderHook(() => useREActions(state));
+    act(() => result.current.handleWithdrawRelRequest(result.current.state.relations[0]));
+    act(() => result.current.handleReinstateRelation(result.current.state.relations[0]));
+    expect(result.current.state.log.map((l) => l.changes)).toEqual([
+      "Argument J1, J2 → P1 withdrawn",
+      "Argument J1, J2 → P1 reinstated",
+    ]);
   });
 
   it("clears selectedRel when the withdrawn relation was selected", () => {
@@ -1329,8 +1346,8 @@ describe("handleRejectElements", () => {
       result.current.handleRejectElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
     });
     const entry = result.current.state.log[0];
-    expect(entry.findings).toBe("J2 was rejected by the user.");
-    expect(entry.changes).toBe("J2 added, its negation held: a");
+    expect(entry.decision).toBe("Rejected");
+    expect(entry.changes).toBe("J2 added as rejected: a");
   });
 
   it("names several at once in one entry", () => {
@@ -1341,7 +1358,9 @@ describe("handleRejectElements", () => {
         { type: "judgment", text: "b", confidence: 0.33, origin: "assistant" },
       ]);
     });
-    expect(result.current.state.log[0].findings).toBe("J2, J3 were rejected by the user.");
+    expect(result.current.state.log[0].changes).toBe(
+      "J2 added as rejected: a; J3 added as rejected: b",
+    );
   });
 });
 
@@ -1375,9 +1394,9 @@ describe("handleWithholdElements", () => {
       result.current.handleWithholdElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
     });
     const entry = result.current.state.log[0];
-    expect(entry.findings).toBe("J2 was withheld by the user.");
     expect(entry.decision).toBe("Withheld");
-    expect(entry.changes).toBe("J2 added, uncommitted: a");
+    expect(entry.changes).toBe("J2 added as withheld: a");
+    expect(brief(entry.changes)).toBe("J2 added as withheld");
   });
 
   it("is undone in one step", () => {
@@ -1419,7 +1438,7 @@ describe("handleRejectRelations", () => {
     expect(result.current.state.round).toBe(1);
   });
 
-  it("uses correct singular/plural in log entry", () => {
+  it("names each relation rejected in the log entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectRelations([
@@ -1427,12 +1446,9 @@ describe("handleRejectRelations", () => {
         { from: "P1", to: "J1", type: "undermines", explanation: "y" },
       ]);
     });
-    expect(result.current.state.log[0].findings).toContain("2 relation suggestions rejected");
-    const { result: result2 } = renderHook(() => useREActions(baseState()));
-    act(() => {
-      result2.current.handleRejectRelations([{ from: "J1", to: "P1", type: "conflicts", explanation: "x" }]);
-    });
-    expect(result2.current.state.log[0].findings).toContain("1 relation suggestion rejected");
+    expect(result.current.state.log[0].changes).toBe(
+      "J1 → P1 (conflicts) rejected; P1 → J1 (undermines) rejected",
+    );
   });
 });
 

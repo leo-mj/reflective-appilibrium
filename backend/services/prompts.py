@@ -50,6 +50,18 @@ A single pair can have multiple relations (e.g. P supports J in one respect but 
 When in doubt whether a relation exists, include it — the user can reject it. Missing connections degrade coherence evaluation."""
 
 
+def log_entry_text(entry: RELogEntry) -> str:
+    """A log entry as the app shows it: its line, then what the line does not say.
+
+    ``changes`` is the step, and every entry has one; ``findings`` holds only
+    what it cannot say (an import's omissions, a merge's fusions, a simulation
+    run) and is empty for an ordinary edit. Entries from before that restate
+    their change in ``findings`` too, which costs a few words and loses
+    nothing; ``decision`` names the kind of entry and adds nothing to either.
+    """
+    return " — ".join(part for part in (entry.changes, entry.findings) if part)
+
+
 def build_relations_prompt(
     topic: str,
     elements: list[REElement],
@@ -217,8 +229,8 @@ def build_judgments_prompt(
     rejected = [e for e in elements if e.status == "rejected"]
 
     # Each fallback tests the *rendered* text, not the source list: a non-empty
-    # list whose entries are all filtered out (e.g. log entries with no
-    # findings) would otherwise render as a blank section with no marker.
+    # list whose entries are all filtered out (e.g. log entries with nothing
+    # written) would otherwise render as a blank section with no marker.
     active_lines = (
         "\n".join(f"  {e.id} [{e.type}]: {e.text}" for e in active) or "  (none)"
     )
@@ -226,9 +238,9 @@ def build_judgments_prompt(
     rejected_lines = "\n".join(f"  {e.id}: {e.text}" for e in rejected) or "  (none)"
     log_lines = (
         "\n".join(
-            f"  Step {entry.round}: {entry.findings}"
+            f"  Step {entry.round}: {text}"
             for entry in log[-5:]
-            if entry.findings
+            if (text := log_entry_text(entry))
         )
         or "  (none)"
     )
@@ -514,8 +526,8 @@ If no well-supported theory is relevant to this position, return \
 #
 # The review prompt is the only one that reads the *shape* of the process rather
 # than its current contents.  ``state.log`` alone cannot carry that: entries the
-# app writes are one line each ("J4 added"), and ``makeLogEntry`` hardcodes an
-# empty ``options``.  What actually records the trajectory is the state's own
+# app writes are one line each ("J4 added"), and ``makeLogEntry`` writes
+# no ``options``.  What actually records the trajectory is the state's own
 # history — ``added_round`` plus the ``history`` event list on every element and
 # relation, with ``previous_text`` preserving the wording each revision replaced.
 #
@@ -654,10 +666,7 @@ def _timeline_block(state: REState) -> str:
         changes = "; ".join(by_round.get(round_, [])) or "no changes recorded"
         lines.append(f"    Step {round_}: {changes}")
         for entry in log_by_round.get(round_, []):
-            notes = " / ".join(
-                part for part in (entry.findings, entry.decision, entry.changes) if part
-            )
-            if notes:
+            if notes := log_entry_text(entry):
                 lines.append(f"      note: {notes}")
     return "\n".join(lines) or "  (none)"
 
@@ -813,7 +822,9 @@ def build_conversation_system(state: REState, suggestion: dict[str, Any]) -> str
     )
     log_text = (
         "\n".join(
-            f"  Step {e.round}: {e.findings}" for e in state.log[-5:] if e.findings
+            f"  Step {e.round}: {text}"
+            for e in state.log[-5:]
+            if (text := log_entry_text(e))
         )
         or "  (none)"
     )

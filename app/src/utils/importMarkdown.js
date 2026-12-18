@@ -461,12 +461,17 @@ function validateReview(r, i) {
   };
 }
 
+/**
+ * `options` is no longer written: the app always left it empty. An entry
+ * that holds one, written by hand or by an older tool, keeps it.
+ */
 function validateLogEntry(l, i) {
   const ctx = `log[${i}]`;
+  const options = str(l.options ?? "", `${ctx}.options`, 5_000);
   return {
     round: num(l.round, `${ctx}.round`),
     findings: str(l.findings ?? "", `${ctx}.findings`, 5_000),
-    options: str(l.options ?? "", `${ctx}.options`, 5_000),
+    ...(options && { options }),
     decision: str(l.decision ?? "", `${ctx}.decision`, 5_000),
     changes: str(l.changes ?? "", `${ctx}.changes`, 5_000),
   };

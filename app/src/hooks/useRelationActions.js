@@ -17,6 +17,7 @@ import {
   newArgumentId,
   nextElementId,
   rewordElement,
+  sortElementIds,
   withEvent,
   withUserEdit,
 } from "../utils/stateUtils.js";
@@ -48,14 +49,8 @@ export function useRelationActions({
   /**
    * @param {RERelation} rel
    * @param {{ type: string, explanation: string }} formData
-   * @param {function(string): string} [finding] - The log entry's wording,
-   *   given what was revised.
    */
-  const reviseRelation = (
-    rel,
-    formData,
-    finding = (what) => `${what} was revised by the user.`,
-  ) => {
+  const reviseRelation = (rel, formData) => {
     const diffs = makeDiff(RELATION_EDIT_FIELDS, rel, formData);
     // Nothing changed, so nothing was revised — neither the relation nor, for
     // an argument step, every premise along with it.
@@ -94,12 +89,7 @@ export function useRelationActions({
       relations: prev.relations.map((r) => (revising.has(r) ? revise(r) : r)),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          finding(what),
-          "Changes applied",
-          editChanges(what, diffs),
-        ),
+        makeLogEntry(newRound, "Revised", editChanges(what, diffs)),
       ],
     }));
     return { argumentId };
@@ -261,8 +251,7 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           step,
-          `Argument ${oldIds.join(", ")} → ${first.to} was revised by the user.`,
-          "Changes applied",
+          "Revised",
           editChanges(`Argument ${oldIds.join(", ")} → ${first.to}`, changes),
         ),
       ],
@@ -286,6 +275,22 @@ export function useRelationActions({
       candidate.argumentId === rel.argumentId &&
       ARGUMENT_RELATION_TYPES.has(candidate.type));
 
+  /**
+   * How the log names a relation: an argument by its premises, since its id
+   * means nothing to a reader, and any other by its ends and type.
+   *
+   * @param {RERelation} rel
+   */
+  const relationLabel = (rel) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    return argument
+      ? `Argument ${argument
+          .map((r) => r.from)
+          .sort(sortElementIds)
+          .join(", ")} → ${rel.to}`
+      : `${rel.from} → ${rel.to} (${rel.type})`;
+  };
+
   const handleWithdrawRelRequest = (rel) => {
     const newRound = state.round + 1;
     const isArgRel = ARGUMENT_RELATION_TYPES.has(rel.type) && rel.argumentId;
@@ -303,16 +308,7 @@ export function useRelationActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          isArgRel
-            ? `Argument (${rel.argumentId}) withdrawn by the user.`
-            : `Relation ${rel.from} → ${rel.to} was withdrawn by the user.`,
-          "Withdrawn",
-          isArgRel
-            ? `All argument relations of ${rel.argumentId}: status → withdrawn`
-            : `${rel.from} → ${rel.to}: status → withdrawn`,
-        ),
+        makeLogEntry(newRound, "Withdrawn", `${relationLabel(rel)} withdrawn`),
       ],
     }));
     if (isArgRel ? selectedRel?.argumentId === rel.argumentId : selectedRel === rel)
@@ -344,16 +340,7 @@ export function useRelationActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          isArgRel
-            ? `Argument (${rel.argumentId}) was reinstated by the user.`
-            : `Relation ${rel.from} → ${rel.to} was reinstated by the user.`,
-          "Reinstated",
-          isArgRel
-            ? `All argument relations of ${rel.argumentId}: status → active`
-            : `${rel.from} → ${rel.to}: status → active`,
-        ),
+        makeLogEntry(newRound, "Reinstated", `${relationLabel(rel)} reinstated`),
       ],
     }));
   };
@@ -388,7 +375,6 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `Relation ${formData.from} → ${formData.to} was added by the user.`,
           "Added",
           `${formData.from} → ${formData.to} (${formData.type}) added`,
         ),
@@ -456,9 +442,6 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          added.length
-            ? `Argument ${arrow} was added by the user, with ${added.map((e) => e.id).join(", ")}.`
-            : `Argument ${arrow} was added by the user.`,
           "Added",
           [
             ...(added.length ? [`${added.map((e) => e.id).join(", ")} added`] : []),
@@ -490,9 +473,8 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           prev.round,
-          `${formDatas.length} relation suggestion${formDatas.length !== 1 ? "s" : ""} rejected.`,
           "Rejected",
-          formDatas.map((fd) => `${fd.from} → ${fd.to} (${fd.type})`).join("; "),
+          formDatas.map((fd) => `${fd.from} → ${fd.to} (${fd.type}) rejected`).join("; "),
         ),
       ],
     }));

@@ -3,12 +3,11 @@
 import { describe, it, expect } from "vitest";
 import { brief, stepAnnouncement } from "./stepAnnouncement.js";
 
-const entry = (round, findings) => ({
+const entry = (round, changes) => ({
   round,
-  findings,
-  options: "",
+  findings: "",
   decision: "",
-  changes: "",
+  changes,
 });
 const at = (round, log = [], extra = {}) => ({
   round,
@@ -18,36 +17,46 @@ const at = (round, log = [], extra = {}) => ({
   ...extra,
 });
 
-const S2 = at(2, [
-  entry(1, "J1 was added by the user."),
-  entry(2, "J2 was added by the user."),
-]);
-const S3 = at(3, [
-  ...S2.log,
-  entry(3, "J2 was withdrawn by the user. It no longer fits."),
-]);
+const S2 = at(2, [entry(1, "J1 added"), entry(2, "J2 added")]);
+const S3 = at(3, [...S2.log, entry(3, "J2 withdrawn")]);
 
 describe("brief", () => {
   it.each([
-    ["J3 was added by the user.", "J3 added"],
-    ["J3 was reworded by the user in the text panel.", "J3 reworded"],
-    ["J3 was reworded by the user on the graph's element card.", "J3 reworded"],
-    ["J3's confidence was changed by the user.", "J3's confidence changed"],
-    ["Relation J1 → P1 was added by the user.", "Relation J1 → P1 added"],
+    ["J3 added", "J3 added"],
+    ["J3 withdrawn", "J3 withdrawn"],
+    ["J1 → P1 (supports) added", "J1 → P1 (supports) added"],
     [
-      "Argument J1, J2 → J5 was added by the user, with J7, J8.",
-      "Argument J1, J2 → J5 added, with J7, J8",
+      "J7, J8 added; J1, J2 → J5 (entails) added",
+      "J7, J8 added; J1, J2 → J5 (entails) added",
     ],
-    ["Argument (a1) withdrawn by the user.", "Argument (a1) withdrawn"],
-    ["2 suggestions rejected.", "2 suggestions rejected"],
-  ])("says %j as %j", (findings, said) => {
-    expect(brief(findings)).toBe(said);
+    ["Argument J1, J2 → J5 reinstated", "Argument J1, J2 → J5 reinstated"],
+  ])("says %j as itself", (changes, said) => {
+    expect(brief(changes)).toBe(said);
   });
 
-  it("keeps only the first sentence", () => {
-    expect(brief("J2 was withdrawn by the user. It no longer fits.")).toBe(
-      "J2 withdrawn",
+  it("says a revision by what was revised, not the wording it replaced", () => {
+    expect(brief("J3 — text: Lying is wrong. → Lying is mostly wrong.")).toBe(
+      "J3 revised",
     );
+    expect(
+      brief(
+        "Argument J1, J2 → J5 — type: entails → precludes; explanation: a → b",
+      ),
+    ).toBe("Argument J1, J2 → J5 revised");
+  });
+
+  it("says suggestions taken in without their wording, whatever it holds", () => {
+    expect(brief("J4 added as withheld: A; B. J9 added as x: y")).toBe(
+      "J4 added as withheld",
+    );
+    expect(brief("J4 added as rejected: A.; J5 added as rejected: B.")).toBe(
+      "J4, J5 added as rejected",
+    );
+  });
+
+  it("says a line written before the log was worded so", () => {
+    expect(brief("J2: status → withdrawn")).toBe("J2 withdrawn");
+    expect(brief("J1 → P1: status → active")).toBe("J1 → P1 reinstated");
   });
 });
 

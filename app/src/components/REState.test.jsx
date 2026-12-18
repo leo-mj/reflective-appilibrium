@@ -627,7 +627,7 @@ describe("what a screen reader hears", () => {
 
   it("says a change with no notice as its log entry, made brief", () => {
     open();
-    // The Revise dialog's save leaves no notice: "J1 was edited by the user."
+    // The Revise dialog's save leaves no notice: "J1 — text: … → …"
     const reviseInDialog = (text) => {
       fireEvent.click(within(j1Card()).getByRole("button", { name: "Revise" }));
       const dialog = screen.getByRole("dialog");
@@ -637,7 +637,7 @@ describe("what a screen reader hears", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     };
     reviseInDialog("J1, revised.");
-    expect(region().textContent).toBe("J1 edited");
+    expect(region().textContent).toBe("J1 revised");
 
     // A step undone, and another made at its number, is a different change:
     // its undoing is not told in the words of the one before.
@@ -645,7 +645,7 @@ describe("what a screen reader hears", () => {
     fireEvent.keyDown(document, { key: "z", ctrlKey: true });
     reviseInDialog("J1, revised again.");
     fireEvent.keyDown(document, { key: "z", ctrlKey: true });
-    expect(region().textContent).toBe("Undone: J1 edited");
+    expect(region().textContent).toBe("Undone: J1 revised");
   });
 
   it("says nothing when there is nothing to undo", () => {

@@ -396,7 +396,7 @@ function mergeWithReport(current, incoming, { label } = {}) {
     relations: [...current.relations, ...newRelations],
     log: [
       ...current.log,
-      makeLogEntry(round, findings, "Merged", changes || "Nothing new added"),
+      makeLogEntry(round, "Merged", changes || "Nothing new added", findings),
     ],
   };
   if (groups.length || current.groups !== undefined) merged.groups = groups;

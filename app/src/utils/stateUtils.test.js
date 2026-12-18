@@ -655,20 +655,18 @@ describe("makeDiff", () => {
 // ─── makeLogEntry ─────────────────────────────────────────────────────────────
 
 describe("makeLogEntry", () => {
-  it("returns a log entry with the given fields", () => {
-    const entry = makeLogEntry(3, "findings text", "Added", "Added J4");
+  it("returns a log entry with the given fields, and no options", () => {
+    const entry = makeLogEntry(3, "Merged", "J4 added", "Fused J2 with J9.");
     expect(entry).toEqual({
       round: 3,
-      findings: "findings text",
-      options: "",
-      decision: "Added",
-      changes: "Added J4",
+      findings: "Fused J2 with J9.",
+      decision: "Merged",
+      changes: "J4 added",
     });
   });
 
-  it("always sets options to empty string", () => {
-    const entry = makeLogEntry(1, "", "x", "y");
-    expect(entry.options).toBe("");
+  it("writes no findings for an ordinary edit", () => {
+    expect(makeLogEntry(1, "Added", "J1 added").findings).toBe("");
   });
 });
 
@@ -759,13 +757,17 @@ describe("logDetails", () => {
       "Merged elements",
       "Applied rethon equilibrium",
     ])
-      expect(logDetails(makeLogEntry(1, " Said more. ", decision, "c"))).toBe(
+      expect(logDetails(makeLogEntry(1, decision, "c", " Said more. "))).toBe(
         "Said more.",
       );
   });
 
   it("gives nothing for an entry whose findings restate its change", () => {
-    expect(logDetails(makeLogEntry(1, "J1 was added by the user.", "Added", "J1 added"))).toBeNull();
-    expect(logDetails(makeLogEntry(1, "", "Merged", "c"))).toBeNull();
+    // As every entry from before findings were kept for what the change does
+    // not say.
+    const old = { round: 1, findings: "J1 was added by the user.", decision: "Added", changes: "J1 added" };
+    expect(logDetails(old)).toBeNull();
+    expect(logDetails(makeLogEntry(1, "Added", "J1 added"))).toBeNull();
+    expect(logDetails(makeLogEntry(1, "Merged", "c"))).toBeNull();
   });
 });

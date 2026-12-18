@@ -243,8 +243,8 @@ export default function REState({
           .join(", ")} → ${rel.to}`
       : `${rel.from} → ${rel.to}`;
   };
-  const reviseText = (where, id, text) => {
-    handleReviseElementText(id, text, `${id} was reworded by the user ${where}.`);
+  const reviseText = (id, text) => {
+    handleReviseElementText(id, text);
     announce(`${id} reworded`);
   };
   const setConfidence = (id, value) => {
@@ -564,10 +564,7 @@ export default function REState({
     onEditRequest: handleEditRequest,
     // A statement reworded by clicking into it. Not on the History tab, whose
     // panel is a past step: the wording on screen is not the element's own.
-    onReviseText:
-      tab === "history"
-        ? null
-        : (id, text) => reviseText("in the text panel", id, text),
+    onReviseText: tab === "history" ? null : reviseText,
     onSetConfidence: tab === "history" ? null : setConfidence,
     // Relations and arguments are revised on their own cards. Not on
     // History, as above.
@@ -628,8 +625,7 @@ export default function REState({
     onSelectRel: handleSelectRel,
     onAddElement: handleAddElement,
     onReviseElementText: handleReviseElementText,
-    onReviseCardText: (id, text) =>
-      reviseText("on the graph's element card", id, text),
+    onReviseCardText: reviseText,
     onSetConfidence: setConfidence,
     // Let the graph offer the same per-element actions as the text tab.
     onEditRequest: handleEditRequest,

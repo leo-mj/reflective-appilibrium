@@ -251,10 +251,10 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
     ...state.log,
     makeLogEntry(
       round,
-      `${removeId} (process ${letters(removeId)}) merged into ${keepId} (process ${letters(keepId)}) as the same ${kept.type}.` +
-        (reason ? ` Suggested because: ${reason}` : ""),
       "Merged elements",
       changes,
+      `${removeId} (process ${letters(removeId)}) merged into ${keepId} (process ${letters(keepId)}) as the same ${kept.type}.` +
+        (reason ? ` Suggested because: ${reason}` : ""),
     ),
   ];
   return next;

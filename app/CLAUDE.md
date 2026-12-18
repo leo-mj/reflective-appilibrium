@@ -438,9 +438,8 @@ top-right corner, then a rule and the stats under the statement.
   `TextTabCards.jsx`), the caret where the click landed (`offsetAtPoint`,
   counted over the whole wording, a search's marks included; at the end where
   the browser cannot say). Enter or leaving the field saves, Escape keeps the
-  wording, Shift+Enter is a new line. A save is one step, one log entry ("J3
-  was reworded by the user in the text panel.", or "on the graph's element
-  card") and one undo, through `handleReviseElementText` — the same
+  wording, Shift+Enter is a new line. A save is one step, one log entry ("J3 — text:
+  … → …") and one undo, through `handleReviseElementText` — the same
   bookkeeping as the Revise dialog. An unchanged or emptied field records
   nothing. A click that ends a text selection does not open it, so text can
   still be copied. The card's actions hide while it is open, since they cover
@@ -461,8 +460,8 @@ top-right corner, then a rule and the stats under the statement.
   where "J1 supports P1" is read. The statements are shown, not edited: which
   two elements a relation joins is what it is, and each is reworded on its own
   card. Type and explanation save together as one step
-  (`onReviseRelation`, `handleRelationRevise`, logged "… was revised by the
-  user."); a type turned into entails or precludes makes the relation a
+  (`onReviseRelation`, `handleRelationRevise`, logged "Relation J1 → P1 —
+  type: … → …"); a type turned into entails or precludes makes the relation a
   one-premise argument, and the focus follows it to that card. Where the view
   hides relations that are not argument steps, only those are offered, plus
   the relation's own type. The Revise relation dialog
@@ -1001,13 +1000,13 @@ Tab stops, and the thirtieth over a hundred presses away.
   an assist tab's Accept and a card are all covered without each handler
   speaking. **Briefly**, since it is said after every change: a new step is
   the undo notice's words where it left one ("J3 withdrawn"), else its log
-  entry made brief (`brief` — the first sentence, without "by the user" or
-  where it was done: "J3 added"). **No undo hint**: "Undo with Command+Z"
+  line made brief (`brief` — a revision as "J3 revised", suggestions taken
+  in without their wording: "J4 added as withheld"). **No undo hint**: "Undo with Command+Z"
   after every change was dropped as noise, Ctrl/⌘+Z being the one shortcut a
   screen reader user can be counted on to know. Undo and redo name the step
   in the words it was said in ("Undone: J3 withdrawn"; the hook keeps them by
-  step, since a notice can say what its log entry does not — the log names a
-  withdrawn argument by its internal id), and say which they are as they are
+  step, since a notice can say what its log line does not — "J2: confidence set
+  to High" against "J2 revised"), and say which they are as they are
   pressed (`mark`), only when there is something to undo or redo, or the
   next change would be told as one. A round closed is said as one, by
   hand or by the workflow. An import or a jump of more than a step says

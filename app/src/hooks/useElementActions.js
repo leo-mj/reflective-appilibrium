@@ -120,12 +120,7 @@ export function useElementActions({
       elements: prev.elements.map((e) => (e.id === oldEl.id ? newEl : e)),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          `${oldEl.id} was edited by the user.`,
-          "Changes applied",
-          editChanges(oldEl.id, diffs),
-        ),
+        makeLogEntry(newRound, "Revised", editChanges(oldEl.id, diffs)),
       ],
     }));
     setEditingEl(null);
@@ -146,14 +141,8 @@ export function useElementActions({
    *
    * @param {string} elementId
    * @param {string} newText
-   * @param {string} [finding] - The log entry's wording, which says where the
-   *   rewording was made.
    */
-  const handleReviseElementText = (
-    elementId,
-    newText,
-    finding = `${elementId} was reworded by the user while accepting an argument.`,
-  ) => {
+  const handleReviseElementText = (elementId, newText) => {
     const oldEl = state.elements.find((e) => e.id === elementId);
     if (!oldEl || newText === oldEl.text) return;
     const newRound = state.round + 1;
@@ -167,8 +156,7 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          finding,
-          "Changes applied",
+          "Revised",
           editChanges(elementId, makeDiff(["text"], oldEl, { text: newText })),
         ),
       ],
@@ -199,8 +187,7 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId}'s confidence was changed by the user.`,
-          "Changes applied",
+          "Revised",
           editChanges(
             elementId,
             makeDiff(["confidence"], oldEl, { confidence }),
@@ -248,9 +235,8 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId} was ${status} by the user.`,
           status === "rejected" ? "Rejected" : "Withdrawn",
-          `${elementId}: status → ${status}`,
+          `${elementId} ${status}`,
         ),
       ],
     }));
@@ -285,7 +271,7 @@ export function useElementActions({
       ],
       log: [
         ...prev.log,
-        makeLogEntry(newRound, `${newId} was added by the user.`, "Added", `${newId} added`),
+        makeLogEntry(newRound, "Added", `${newId} added`),
       ],
     }));
     setSelected(null);
@@ -309,7 +295,6 @@ export function useElementActions({
     const el = state.elements.find((e) => e.id === elementId);
     if (!el || !["withdrawn", "rejected"].includes(el.status)) return;
     const newRound = state.round + 1;
-    const wasRejected = el.status === "rejected";
     mutate((prev) => ({
       ...prev,
       round: newRound,
@@ -325,12 +310,7 @@ export function useElementActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          `${elementId} was ${wasRejected ? "rejected" : "withdrawn"} earlier and has been reinstated by the user.`,
-          "Reinstated",
-          `${elementId}: status → active`,
-        ),
+        makeLogEntry(newRound, "Reinstated", `${elementId} reinstated`),
       ],
     }));
   };
@@ -366,7 +346,6 @@ export function useElementActions({
         running = [...running, el];
         return el;
       });
-      const ids = newEls.map((e) => e.id);
       const verb = rejecting ? "rejected" : "withheld";
       return {
         ...prev,
@@ -376,15 +355,8 @@ export function useElementActions({
           ...prev.log,
           makeLogEntry(
             newRound,
-            `${ids.join(", ")} ${ids.length > 1 ? "were" : "was"} ${verb} by the user.`,
             rejecting ? "Rejected" : "Withheld",
-            newEls
-              .map((e) =>
-                rejecting
-                  ? `${e.id} added, its negation held: ${e.text}`
-                  : `${e.id} added, uncommitted: ${e.text}`,
-              )
-              .join("; "),
+            newEls.map((e) => `${e.id} added as ${verb}: ${e.text}`).join("; "),
           ),
         ],
       };
@@ -449,15 +421,17 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          run ? `Rethon simulation applied (${describeRun(run)}).` : "Rethon simulation applied.",
           "Applied rethon equilibrium",
-          [
-            withdraw.length && `Withdrawn: ${withdraw.join(", ")}`,
-            takeUp.length && `Taken up again: ${takeUp.join(", ")}`,
-            reject.length && `Rejected: ${reject.join(", ")}`,
-          ]
-            .filter(Boolean)
-            .join(". "),
+          `Rethon equilibrium applied: ${
+            [
+              withdraw.length && `${withdraw.join(", ")} withdrawn`,
+              takeUp.length && `${takeUp.join(", ")} taken up again`,
+              reject.length && `${reject.join(", ")} rejected`,
+            ]
+              .filter(Boolean)
+              .join("; ") || "nothing changed"
+          }`,
+          run ? `Simulation run: ${describeRun(run)}.` : "",
         ),
       ],
     }));

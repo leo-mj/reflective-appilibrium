@@ -199,14 +199,16 @@ export {};
  */
 
 /**
- * A single entry in the round-by-round audit log.
+ * A single entry in the step-by-step log: one per step (`makeLogEntry`).
  *
  * @typedef {Object} RELogEntry
- * @property {number} round    - The round this entry documents.
- * @property {string} findings - What tensions or observations the facilitator noted.
- * @property {string} options  - Adjustment options that were considered.
- * @property {string} decision - Which option the user chose.
- * @property {string} changes  - Summary of elements or relations added, revised, or withdrawn.
+ * @property {number} round     - The step this entry documents.
+ * @property {string} changes   - The step, in the one line every entry has.
+ * @property {string} findings  - What that line does not say — what an import
+ *   left out, what a merge fused, the simulation run — and empty for an
+ *   ordinary edit. Older entries restate their change here.
+ * @property {string} decision  - The kind of entry ("Added", "Revised", "Merged"…).
+ * @property {string} [options] - Never written now; older files carry it empty.
  */
 
 /**

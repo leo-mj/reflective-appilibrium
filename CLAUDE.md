@@ -612,17 +612,23 @@ naming the original type is for a human reader; the parser drops comments.
   ?groups: [{ id, label, members: [elementId], collapsed }],
   ?pins: { [elementId]: { x, y } },  // offsets from the layout's centre
   ?reviews: [{ id, round, headline, arc, surprises, missed, method, model, origin }],
-  log: [{ round, findings, options, decision, changes }]
+  log: [{ round, changes, findings, decision, ?options }]
 }
 ```
 
-A log entry's `changes` is what the reader sees of it; its `findings` is shown
-under it — in the text panel's Log, History's log box and the export — only
-for the four kinds that record more than their change: an Argdown import, a
-process merge, a merge of two elements and an applied simulation
-(`logDetails` in `utils/stateUtils.js`). Every other entry's findings restate
-its change as a sentence; the screen-reader announcer and the prompts still
-read them.
+**Each field of a log entry says one thing** (`makeLogEntry` in
+`utils/stateUtils.js`). `changes` is the step, the one line every entry has
+("J3 withdrawn", "Argument J1, J2 → P1 reinstated", "J4 — text: … → …"): what
+the reader sees, what the screen-reader announcer makes brief, and what the
+prompts read first. `findings` is only what that line cannot say, and empty
+otherwise — written by four kinds, an Argdown import (how the map was read,
+what it renamed and left out), a process merge, a merge of two elements and an
+applied simulation (the run) — and shown under the line in the text panel's
+Log, History's log box and the export. `decision` is the kind of entry
+("Added", "Revised", "Merged"…). `options` was always empty and is no longer
+written. Entries written before restate their change as a sentence in
+`findings`, and are **left so**: `logDetails` shows findings for those four
+kinds only, and a prompt reading both costs a few words.
 
 `origin` records who introduced an item: `"user"`, a model name, or a model name
 plus `"+user"` when the user edited an LLM suggestion. `utils/stateUtils.js` has the
