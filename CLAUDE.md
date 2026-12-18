@@ -87,6 +87,13 @@ no negation to hold, keep Withdraw and Reinstate. **Revising a rejected element
 keeps it rejected** (`revisedStatus` in `utils/stateUtils.js`): a new wording or
 confidence refines what is denied, where revising a withheld one accepts it.
 History already folded it so, here and in the backend's `status_at_step`.
+**The text panel's Coherence section reads rejected as negation too**
+(`utils/coherence.js`): a held element that entails or supports a rejected one
+is a tension ("P1 entails J1 (rejected)"), a joint argument only while all its
+premises are held; one that conflicts with, precludes or undermines a rejected
+element is none, speaking for what is held; and a rejected element's own
+relations say nothing, not-R implying none of what R does. Possible support is
+for withheld elements only.
 
 ### Relation types
 

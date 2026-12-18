@@ -1015,7 +1015,11 @@ Tab stops, and the thirtieth over a hundred presses away.
   (`grp:G1`): Space selects it, Enter or F2 opens its dialog, its name ringed
   as an element's badge is. Its Expand, Edit and Ungroup, and its members, are
   tabbed to from it. No Delete: Ungroup is undone by the header's Undo, not a
-  notice, and takes the name with it. **Every line of Coherence is a card**
+  notice, and takes the name with it. **Coherence reads a rejected element as
+  its negation** (root `CLAUDE.md`, "Three attitudes"): support or entailment
+  from a held element into one is listed with the tensions, marked
+  "(rejected)", and Possible support names withheld elements only.
+  **Every line of Coherence is a card**
   (`FindingCard`, named with its kind: "Tension: J1 conflicts P1"), and Space
   selects what it is about — a tension's or possible support's relation, an
   orphan's element (`coherenceFindings` in `utils/coherence.js` carries it
