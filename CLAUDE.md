@@ -97,7 +97,9 @@ for withheld elements only.
 
 ### Relation types
 
-Two families, both directional, and a pair of elements may carry several at once.
+Two families, both directional, and a pair of elements may carry several at once
+— the same type twice included, deliberately: one statement can support another
+in more than one way, each relation with its own explanation.
 
 **Dialectical** — reasons for and against, offered by the two-endpoint pickers.
 
