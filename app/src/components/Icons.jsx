@@ -480,6 +480,30 @@ export function RevertIcon({ size = "1em" }) {
   );
 }
 
+/**
+ * A bar, for setting an element or relation aside.
+ *
+ * Not the ✕ of {@link XIcon}: a withdrawal is undone by Reinstate and is the
+ * method at work, and an ✕ reads as discarding for good. Its way back is
+ * {@link RevertIcon}.
+ */
+export function WithdrawIcon({ size = "1em" }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      style={{ display: "block" }}
+    >
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
 export function EditIcon({ size = "1em" }) {
   return (
     <svg

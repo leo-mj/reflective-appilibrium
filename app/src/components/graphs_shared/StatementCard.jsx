@@ -29,7 +29,13 @@ import { STATEMENT_CARD } from "../../utils/statementCards.js";
  * @param {{ card: import('../../utils/statementCards.js').StatementCard,
  *   stroke: string, fade?: number, children: React.ReactNode }} props
  */
-export function StatementCard({ card, stroke, fade = 1, search = "", children }) {
+export function StatementCard({
+  card,
+  stroke,
+  fade = 1,
+  search = "",
+  children,
+}) {
   const { fontSize, lineHeight } = STATEMENT_CARD;
   return (
     <g

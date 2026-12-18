@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 
 import { describe, it, expect } from "vitest";
-import { importStateFromFile } from "./importMarkdown.js";
+import { importStateFromFile, validateState } from "./importMarkdown.js";
+import { isWithdrawnNow } from "./stateUtils.js";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -16,6 +17,20 @@ const MINIMAL_STATE = {
   relations: [],
   coherence: { tensions: [], orphans: [], clusters: [] },
   log: [],
+};
+
+/** MINIMAL_STATE with the two elements the relation fixtures join. */
+const WITH_ENDS = {
+  ...MINIMAL_STATE,
+  elements: ["J1", "P1"].map((id) => ({
+    id,
+    type: id === "J1" ? "judgment" : "principle",
+    status: "active",
+    confidence: 0.67,
+    origin: "user",
+    text: `${id}.`,
+    addedRound: 1,
+  })),
 };
 
 function wrapInMarkdown(state) {
@@ -95,7 +110,7 @@ describe("importStateFromFile — happy path", () => {
 
   it("parses a valid relation", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [
         {
           from: "J1",
@@ -296,7 +311,7 @@ describe("importStateFromFile — prototype pollution", () => {
 
   it("does not copy unknown fields from relations", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [
         {
           from: "J1",
@@ -645,7 +660,7 @@ const BASE_REL = {
 describe("importStateFromFile — relation: origin", () => {
   it("preserves origin", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, origin: "LLM" }],
     };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
@@ -653,7 +668,7 @@ describe("importStateFromFile — relation: origin", () => {
   });
 
   it("does not set origin when absent", async () => {
-    const state = { ...MINIMAL_STATE, relations: [{ ...BASE_REL }] };
+    const state = { ...WITH_ENDS, relations: [{ ...BASE_REL }] };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
     expect(result.relations[0]).not.toHaveProperty("origin");
   });
@@ -665,7 +680,7 @@ describe("importStateFromFile — relation: origin", () => {
 describe("importStateFromFile — relation: checkFailure", () => {
   it("preserves checkFailure", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, checkFailure: "circular" }],
     };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
@@ -673,7 +688,7 @@ describe("importStateFromFile — relation: checkFailure", () => {
   });
 
   it("does not set checkFailure when absent", async () => {
-    const state = { ...MINIMAL_STATE, relations: [{ ...BASE_REL }] };
+    const state = { ...WITH_ENDS, relations: [{ ...BASE_REL }] };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
     expect(result.relations[0]).not.toHaveProperty("checkFailure");
   });
@@ -682,7 +697,7 @@ describe("importStateFromFile — relation: checkFailure", () => {
 describe("importStateFromFile — relation: argumentId", () => {
   it("preserves argumentId", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, argumentId: "arg-1" }],
     };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
@@ -690,14 +705,14 @@ describe("importStateFromFile — relation: argumentId", () => {
   });
 
   it("does not set argumentId when absent", async () => {
-    const state = { ...MINIMAL_STATE, relations: [{ ...BASE_REL }] };
+    const state = { ...WITH_ENDS, relations: [{ ...BASE_REL }] };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
     expect(result.relations[0]).not.toHaveProperty("argumentId");
   });
 
   it("rejects argumentId exceeding 200 characters", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, argumentId: "x".repeat(201) }],
     };
     await expect(
@@ -707,7 +722,7 @@ describe("importStateFromFile — relation: argumentId", () => {
 
   it("rejects a non-string argumentId", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, argumentId: 42 }],
     };
     await expect(
@@ -718,7 +733,7 @@ describe("importStateFromFile — relation: argumentId", () => {
 
 describe("importStateFromFile — relation: retired depends", () => {
   const importRels = (relations) =>
-    importStateFromFile(makeFile(wrapInMarkdown({ ...MINIMAL_STATE, relations })));
+    importStateFromFile(makeFile(wrapInMarkdown({ ...WITH_ENDS, relations })));
   const depends = {
     from: "J1",
     to: "P1",
@@ -765,7 +780,7 @@ describe("importStateFromFile — relation: retired depends", () => {
 describe("importStateFromFile — relation: rejectedRound", () => {
   it("preserves rejectedRound", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, status: "rejected", rejectedRound: 2 }],
     };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
@@ -773,14 +788,14 @@ describe("importStateFromFile — relation: rejectedRound", () => {
   });
 
   it("does not set rejectedRound when absent", async () => {
-    const state = { ...MINIMAL_STATE, relations: [{ ...BASE_REL }] };
+    const state = { ...WITH_ENDS, relations: [{ ...BASE_REL }] };
     const result = await importStateFromFile(makeFile(wrapInMarkdown(state)));
     expect(result.relations[0]).not.toHaveProperty("rejectedRound");
   });
 
   it("rejects a non-number rejectedRound", async () => {
     const state = {
-      ...MINIMAL_STATE,
+      ...WITH_ENDS,
       relations: [{ ...BASE_REL, rejectedRound: "2" }],
     };
     await expect(
@@ -1201,7 +1216,7 @@ describe("importStateFromFile — element: history", () => {
     const result = await importStateFromFile(
       makeFile(
         wrapInMarkdown({
-          ...MINIMAL_STATE,
+          ...WITH_ENDS,
           relations: [{ ...BASE_REL, history }],
         }),
       ),
@@ -1643,5 +1658,52 @@ describe("importStateFromFile — element sources", () => {
     await expect(importWith([aBook({ authors: [7] })])).rejects.toThrow(
       /sources\[0\]\.authors\[0\]/,
     );
+  });
+});
+
+// ─── The graph the fields make (audit L4) ─────────────────────────────────────
+
+describe("validateState — the graph", () => {
+  const el = (id, extra = {}) => ({ ...WITH_ENDS.elements[0], id, ...extra });
+  const rel = (from, to, type = "supports") => ({
+    from,
+    to,
+    type,
+    explanation: "",
+    addedRound: 1,
+  });
+
+  it("refuses two elements under one id", () => {
+    expect(() =>
+      validateState({ ...MINIMAL_STATE, elements: [el("J1"), el("J1")] }),
+    ).toThrow(/"J1" is used twice/);
+  });
+
+  it("drops a relation to an element the file does not hold, and a loop", () => {
+    const { relations } = validateState({
+      ...WITH_ENDS,
+      relations: [
+        rel("J1", "P1"),
+        rel("J1", "J9"),
+        rel("J9", "P1"),
+        rel("J1", "J1", "conflicts"),
+      ],
+    });
+    expect(relations).toEqual([rel("J1", "P1")]);
+  });
+
+  // `legacyHistory` reads these; dropped here, an older file's reinstated
+  // element came back reading as withdrawn.
+  it("keeps the older withdrawal fields the history is rebuilt from", () => {
+    const [j1, j2] = validateState({
+      ...MINIMAL_STATE,
+      elements: [
+        el("J1", { withdrawnRound: 2, reinstatedRound: 4 }),
+        el("J2", { withdrawals: [{ from: 1, to: 2 }, { from: 3 }] }),
+      ],
+    }).elements;
+    expect(isWithdrawnNow(j1)).toBe(false);
+    expect(isWithdrawnNow(j2)).toBe(true);
+    expect(j2.withdrawals).toEqual([{ from: 1, to: 2 }, { from: 3 }]);
   });
 });

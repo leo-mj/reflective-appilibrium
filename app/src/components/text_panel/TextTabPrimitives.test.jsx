@@ -9,6 +9,7 @@ import { Ctx } from "./TextTabContext.js";
 import {
   ActionButtons,
   Badge,
+  CardActions,
   StatusLabel,
   StatusField,
   StatField,
@@ -19,8 +20,9 @@ import { tooltipText } from "../tooltipTestUtils.js";
 
 afterEach(cleanup);
 
-const labels = (c) =>
-  [...c.querySelectorAll("button")].map((b) => b.textContent.trim());
+/** The buttons' accessible names: they are icons, with no words on them. */
+const names = (c) =>
+  [...c.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 
 describe("ActionButtons", () => {
   it("offers withdraw, not reinstate, for an item in play", () => {
@@ -31,7 +33,7 @@ describe("ActionButtons", () => {
         onReinstate={null}
       />,
     );
-    expect(labels(container)).toEqual(["Revise", "Withdraw"]);
+    expect(names(container)).toEqual(["Revise", "Withdraw"]);
   });
 
   it("offers reinstate, not withdraw, for one that is out", () => {
@@ -42,12 +44,12 @@ describe("ActionButtons", () => {
         onReinstate={() => {}}
       />,
     );
-    expect(labels(container)).toEqual(["Revise", "Reinstate"]);
+    expect(names(container)).toEqual(["Revise", "Reinstate"]);
   });
 
   it("shows revise alone when neither is available", () => {
     const { container } = render(<ActionButtons onRevise={() => {}} />);
-    expect(labels(container)).toEqual(["Revise"]);
+    expect(names(container)).toEqual(["Revise"]);
   });
 
   it("calls the handler it was given", () => {
@@ -55,73 +57,89 @@ describe("ActionButtons", () => {
     const { container } = render(
       <ActionButtons onRevise={() => {}} onReinstate={onReinstate} />,
     );
-    fireEvent.click(
-      [...container.querySelectorAll("button")].find(
-        (b) => b.textContent.trim() === "Reinstate",
-      ),
-    );
+    fireEvent.click(container.querySelector('[aria-label="Reinstate"]'));
     expect(onReinstate).toHaveBeenCalledTimes(1);
   });
 
-  describe("compact", () => {
-    const buttons = (c) => [...c.querySelectorAll("button")];
-
-    const render3 = (compact) =>
+  // Icons in circles, on every card: the graph's pinned card, the last to
+  // carry the words, is the text panel's own card now.
+  describe("icons", () => {
+    const render3 = () =>
       render(
         <ActionButtons
-          compact={compact}
           onRevise={() => {}}
           onWithdraw={() => {}}
           onReinstate={() => {}}
         />,
       ).container;
+    const buttons = (c) => [...c.querySelectorAll("button")];
+    const byName = (c, name) =>
+      buttons(c).find((b) => b.getAttribute("aria-label") === name);
 
-    it("drops every button to the metadata chips' type scale", () => {
-      // MetaChip is 10px. Wide, the chips and the buttons share one line, and
-      // the point of this is that they read as one band.
-      buttons(render3(true)).forEach((b) => {
-        expect(b.style.fontSize).toBe("10px");
-      });
+    it("names every button, there being no words on it", () => {
+      expect(names(render3())).toEqual(["Revise", "Withdraw", "Reinstate"]);
+      buttons(render3()).forEach((b) => expect(b.textContent).toBe(""));
     });
 
-    it("keeps the larger text when it is not compact", () => {
-      // Narrow, and the graph's pinned-node tooltip, which passes nothing.
-      buttons(render3(false)).forEach((b) => {
-        expect(b.style.fontSize).toBe("12px");
-      });
+    it("says the name on hover too", async () => {
+      expect(await tooltipText(byName(render3(), "Withdraw"))).toBe("Withdraw");
     });
 
     it("never drops a button under the 24px target-size floor", () => {
-      // Carried by minHeight rather than by the padding, so a font whose metrics
-      // differ from the one this was measured against cannot quietly shrink it
-      // past WCAG 2.2 AA. jsdom has no layout, so the declaration is what there
-      // is to check — which is also the thing a careless edit would remove.
-      buttons(render3(true)).forEach((b) => {
-        expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(24);
+      // jsdom has no layout, so the declaration is what there is to check —
+      // which is also the thing a careless edit would remove.
+      buttons(render3()).forEach((b) => {
+        expect(parseInt(b.style.width, 10)).toBeGreaterThanOrEqual(24);
+        expect(parseInt(b.style.height, 10)).toBeGreaterThanOrEqual(24);
+        // `.tap-target-square` gives a thumb 36px each way.
+        expect(b.className).toContain("tap-target-square");
       });
     });
 
-    it("still asks for the touch target class in either size", () => {
-      // `.tap-target` keys on the pointer, not the viewport, so a wide screen
-      // that is thumbed has to get the smaller text and the 36px target both.
-      [true, false].forEach((compact) => {
-        buttons(render3(compact)).forEach((b) => {
-          expect(b.className).toContain("tap-target");
-        });
-      });
+    it("draws withdraw as quietly as revise, and not as destructive", () => {
+      // The icons tell them apart. A louder Withdraw on every card drew the eye
+      // to the one action that takes an element out; and a withdrawal is undone
+      // by Reinstate, so it is no red fill either, red saying final.
+      const c = render3();
+      const withdraw = byName(c, "Withdraw");
+      const revise = byName(c, "Revise");
+      expect(withdraw.style.color).toBe(revise.style.color);
+      expect(withdraw.style.border).toBe(revise.style.border);
+      expect(withdraw.style.background).toBe("transparent");
     });
+  });
+});
 
-    it("keeps withdraw apart from revise, without dressing it as destructive", () => {
-      // The compact override is size only: it must not flatten what separates
-      // Withdraw from Revise beside it. And that is ink and border, not a red
-      // fill — a withdrawal is undone by Reinstate, and red says final.
-      const all = buttons(render3(true));
-      const withdraw = all.find((b) => b.textContent.trim() === "Withdraw");
-      const revise = all.find((b) => b.textContent.trim() === "Revise");
-      expect(withdraw.style.color).not.toBe(revise.style.color);
-      expect(withdraw.style.border).not.toBe(revise.style.border);
-      expect(withdraw.style.background).toBe("none");
-    });
+// Over a card's top-right corner rather than in a column of their own: the
+// statement keeps the card's width, and the actions cover the end of its first
+// line only while shown.
+describe("CardActions", () => {
+  const wrapper = (props = {}) =>
+    render(
+      <CardActions {...props}>
+        <ActionButtons onRevise={() => {}} />
+      </CardActions>,
+    ).container.firstElementChild;
+
+  it("is what the card fades in, as a whole (index.css, .card-actions)", () => {
+    // The soft edge behind the icons fades with them: left behind, it would
+    // lie over the text of every card.
+    const w = wrapper({ fade: true });
+    expect(w.classList.contains("card-actions")).toBe(true);
+    expect(w.style.background).toContain("linear-gradient");
+  });
+
+  it("stands over the card's top-right corner, taking no width", () => {
+    const w = wrapper({ top: 2 });
+    expect(w.style.position).toBe("absolute");
+    expect(w.style.right).toBe("0px");
+    expect(w.style.top).toBe("2px");
+  });
+
+  it("lays no ground behind the icons unless asked", () => {
+    // A relation's first row is badges, often tinted by selection, which a
+    // patch of the panel's ground would show up.
+    expect(wrapper().style.background).toBe("");
   });
 });
 

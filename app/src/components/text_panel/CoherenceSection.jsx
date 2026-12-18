@@ -24,7 +24,7 @@ import { ClusterListing } from "./TextTabClusterSection.jsx";
  * being at least one finding or one cluster.
  *
  * @param {Object}      props
- * @param {{tensions: string[], orphans: string[], possibleSupport: string[]}} props.coherence
+ * @param {ReturnType<typeof import('../../utils/coherence.js').coherenceFindings>} props.coherence
  * @param {import('../../types.js').REState} props.state
  * @param {Array}       props.clusters
  * @param {React.Ref}   props.sectionRef
@@ -40,8 +40,15 @@ export function CoherenceSection({
   onToggle,
 }) {
   const { tensions, orphans, possibleSupport } = coherence;
+  // Every line a card of the panel's list, and the section one the arrows
+  // open and Page Down/Up go to (cardFocus.js). Only drawn when it has
+  // something to report, so folded is always folded over something.
   return (
-    <div ref={sectionRef}>
+    <div
+      ref={sectionRef}
+      data-card-section="coherence"
+      data-folded={isCollapsed || undefined}
+    >
       <SectionHeader
         title="Coherence"
         collapsed={isCollapsed}
@@ -51,11 +58,13 @@ export function CoherenceSection({
         <>
           <CoherenceGroup
             title="Tensions"
+            kind="Tension"
             color={C.conflicts}
             items={tensions}
           />
           <CoherenceGroup
             title="Orphans"
+            kind="Orphan"
             color={C.undermines}
             items={orphans}
           />
@@ -63,6 +72,7 @@ export function CoherenceSection({
               are problems, this one is an opening. */}
           <CoherenceGroup
             title="Possible support"
+            kind="Possible support"
             color={C.supports}
             items={possibleSupport}
           />

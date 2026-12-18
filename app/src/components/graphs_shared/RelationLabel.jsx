@@ -42,11 +42,20 @@ const RELATION_LABEL = {
  *   zoom: number, color: string, fontFamily: string }} props
  */
 export function RelationLabel({ hit, zoom, color, fontFamily }) {
-  const { fontSize, lineHeight, maxWidth, maxLines, padX, padY, lift, charWidth } =
-    RELATION_LABEL;
+  const {
+    fontSize,
+    lineHeight,
+    maxWidth,
+    maxLines,
+    padX,
+    padY,
+    lift,
+    charWidth,
+  } = RELATION_LABEL;
   const estimate = (s) => s.length * fontSize * charWidth;
   const measure = textMeasurer(`${fontSize}px ${fontFamily}`) ?? estimate;
-  const measureBold = textMeasurer(`600 ${fontSize}px ${fontFamily}`) ?? estimate;
+  const measureBold =
+    textMeasurer(`600 ${fontSize}px ${fontFamily}`) ?? estimate;
 
   const heading = RELATION_LABELS[hit.rel.type] ?? hit.rel.type;
   const explanations = [
@@ -55,8 +64,7 @@ export function RelationLabel({ hit, zoom, color, fontFamily }) {
   const lines = explanations.flatMap((t) =>
     wrapWords(t, maxWidth, maxLines, measure),
   );
-  const w =
-    Math.max(measureBold(heading), ...lines.map(measure), 0) + 2 * padX;
+  const w = Math.max(measureBold(heading), ...lines.map(measure), 0) + 2 * padX;
   const h = (1 + lines.length) * lineHeight + 2 * padY;
   return (
     <g

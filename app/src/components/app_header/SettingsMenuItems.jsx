@@ -17,7 +17,7 @@
 import { C } from "../../constants/colors.js";
 import { useTheme } from "../../hooks/useTheme.js";
 import { BACKEND_ENABLED, BYOK_ENABLED } from "../../config.js";
-import { useLLMSettings } from "../../utils/llmKey.js";
+import { useLLMSettings, holdsKey } from "../../utils/llmKey.js";
 import {
   menuIconStyle,
   menuDividerStyle,
@@ -28,6 +28,7 @@ import { MENU_HEADINGS, MENU_LABELS, MENU_TOOLTIPS } from "./menuText.js";
 import { MoonIcon, SearchIcon } from "./menuIcons.jsx";
 import { MergeIcon } from "../Icons.jsx";
 import { MenuToggle } from "./MenuToggle.jsx";
+import { useCardDetails, setCardDetails } from "../text_panel/cardDetails.js";
 import { Tooltip } from "../Tooltip.jsx";
 
 /**
@@ -74,7 +75,9 @@ export function SettingsMenuItems({
   // the model in the menu is a display question, and llmKey.js does not know
   // which build it is in.
   const settings = useLLMSettings();
-  const llmSaved = BYOK_ENABLED && settings?.apiKey ? settings : null;
+  // The text panel's own store, remembered per browser; nothing to pass down.
+  const showDetails = useCardDetails();
+  const llmSaved = BYOK_ENABLED && holdsKey(settings) ? settings : null;
 
   /** A row that does its job and takes the menu away with it. */
   const leaving = (fn) => () => {
@@ -196,8 +199,8 @@ export function SettingsMenuItems({
           </button>
         </Tooltip>
 
-        {/* Both of these reach one panel and nothing else, which is why they
-            sit below everything that reaches the whole app. */}
+        {/* These reach one panel and nothing else, which is why they sit
+            below everything that reaches the whole app. */}
         <div style={menuDividerStyle} />
         <div style={menuHeadingStyle}>{MENU_HEADINGS.text}</div>
         <MenuToggle
@@ -210,10 +213,22 @@ export function SettingsMenuItems({
         />
         <MenuToggle
           icon="⇅"
-          label={MENU_LABELS.cards}
-          tooltip={MENU_TOOLTIPS.cards}
+          label={MENU_LABELS.sections}
+          tooltip={MENU_TOOLTIPS.sections}
           on={allExpanded}
           onToggle={onExpandAll}
+          style={itemStyle}
+        />
+        {/* How every card is drawn, so a setting of the panel's, beside the
+            other two. It was a button in the panel's own bar, among the
+            section links and the search, which are ways around the list —
+            and hiding that bar took the button with it. */}
+        <MenuToggle
+          icon="ⓘ"
+          label={MENU_LABELS.details}
+          tooltip={MENU_TOOLTIPS.details}
+          on={showDetails}
+          onToggle={() => setCardDetails(!showDetails)}
           style={itemStyle}
         />
       </div>

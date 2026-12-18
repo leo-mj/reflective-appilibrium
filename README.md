@@ -115,8 +115,10 @@ make stop    # kills the background process
 Or run directly:
 
 ```bash
-uvicorn backend.main:app --reload
+uvicorn backend.main:app --reload --reload-exclude "$PWD/backend/.venv"
 ```
+
+The exclusion keeps changes inside the venv from restarting the server; it needs the absolute path.
 
 The API is then available at `http://localhost:8000`. Interactive docs at `http://localhost:8000/docs` — local only; a `hosted` instance answers 404 there.
 

@@ -466,3 +466,35 @@ describe("buildMarkdown graph, and the statement view", () => {
     expect(decodeURIComponent(escape(atob(b64)))).not.toContain("tspan");
   });
 });
+
+// The findings of the entries that record more than their change (audit L6):
+// an import's, a merge's, an applied simulation's. Every other entry's restate
+// its change, and are left out.
+describe("the log's details", () => {
+  const log = [
+    {
+      round: 2,
+      findings: "J2 was added by the user.",
+      options: "",
+      decision: "Added",
+      changes: "J2 added",
+    },
+    {
+      round: 3,
+      findings: "Rethon simulation applied (depth 2).",
+      options: "",
+      decision: "Applied rethon equilibrium",
+      changes: "Withdrawn: J1",
+    },
+  ];
+
+  it("are written under the change only where they add to it", () => {
+    const md = buildMarkdown(makeState({ log }));
+    const start = md.indexOf("## Log");
+    // Up to the next section, or the rule before the re-state block, which
+    // carries every entry whole.
+    const section = md.slice(start).split(/\n(?:## |---)/)[0];
+    expect(section).toContain("**Step 3.** Withdrawn: J1\n\n*Rethon simulation applied (depth 2).*");
+    expect(section).not.toContain("was added by the user");
+  });
+});

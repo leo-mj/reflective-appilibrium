@@ -4,7 +4,13 @@
 // autoFetch useEffect guard fires correctly. The client function is mocked
 // so we can assert whether it was called without hitting the network.
 import { vi, describe, it, expect, afterEach } from "vitest";
-import { render, act } from "@testing-library/react";
+import {
+  render,
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+} from "@testing-library/react";
 
 // vi.mock is hoisted above all imports, so the spy must be created inside
 // the factory using only vi.fn() — no outer variables are in scope yet.
@@ -79,5 +85,68 @@ describe("JudgmentElicitTab autoFetch guard", () => {
     });
 
     expect(fetchJudgmentElicitations).not.toHaveBeenCalled();
+  });
+});
+
+// Each option has three answers: accepted, rejected (held false) and withheld
+// (held neither way), each through its own handler.
+describe("answering an option", () => {
+  const OPTIONS = {
+    suggestions: [
+      {
+        question: "Is lying to a murderer at the door permissible?",
+        judgments: [
+          { text: "Lying here is permissible.", confidence: 0.66 },
+          { text: "Lying here is wrong.", confidence: 0.33 },
+        ],
+      },
+    ],
+    model: "test-model",
+  };
+
+  async function open() {
+    fetchJudgmentElicitations.mockResolvedValueOnce(OPTIONS);
+    const handlers = {
+      onAddElement: vi.fn(),
+      onRejectElements: vi.fn(),
+      onWithholdElements: vi.fn(),
+    };
+    await act(async () => {
+      render(<JudgmentElicitTab {...baseProps} {...handlers} autoFetch />);
+    });
+    return handlers;
+  }
+
+  afterEach(cleanup);
+
+  it("withholds an option, credited to the model", async () => {
+    const h = await open();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Withhold/ })[1]);
+    expect(h.onWithholdElements).toHaveBeenCalledWith([
+      {
+        type: "judgment",
+        text: "Lying here is wrong.",
+        confidence: 0.33,
+        origin: "test-model",
+      },
+    ]);
+    expect(h.onAddElement).not.toHaveBeenCalled();
+    expect(h.onRejectElements).not.toHaveBeenCalled();
+    expect(screen.queryByText("Lying here is wrong.")).toBeNull();
+    expect(screen.getByText("Lying here is permissible.")).toBeTruthy();
+  });
+
+  it("rejects an option, saying it is held false", async () => {
+    const h = await open();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Reject: hold it false" })[0],
+    );
+    expect(h.onRejectElements).toHaveBeenCalledWith([
+      expect.objectContaining({
+        text: "Lying here is permissible.",
+        origin: "test-model",
+      }),
+    ]);
+    expect(h.onWithholdElements).not.toHaveBeenCalled();
   });
 });

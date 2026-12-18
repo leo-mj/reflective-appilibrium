@@ -82,6 +82,13 @@ export function StatementToggle({ on, onToggle }) {
  * @param {Function}            [props.onDoubleClick] - On the SVG itself.
  * @param {React.ReactNode}     [props.viewControls] - Drawn above the zoom buttons.
  * @param {Object|null}         props.tooltip
+ * @param {React.ReactNode}     [props.tooltipActions] - Buttons for a pinned tooltip.
+ * @param {React.ReactNode}     [props.tooltipBody] - A pinned element's card, in
+ *   place of the tooltip's summary; see {@link module:components/NodeTooltip}.
+ * @param {{left: number, top: number}|null} [props.tooltipPlace] - Where the
+ *   pinned card has been dragged to.
+ * @param {function}            [props.onTooltipPlace] - Makes the pinned card
+ *   draggable.
  * @param {number[]}            [props.roundEnds] - The process's round
  *   boundaries, so the tooltip can say which round a step was in.
  * @param {React.CSSProperties} [props.containerStyle]
@@ -107,6 +114,9 @@ export function GraphCanvas({
   viewControls,
   tooltip,
   tooltipActions,
+  tooltipBody,
+  tooltipPlace = null,
+  onTooltipPlace = null,
   roundEnds,
   containerStyle,
   overlay,
@@ -208,6 +218,9 @@ export function GraphCanvas({
       <NodeTooltip
         tooltip={tooltip}
         actions={tooltipActions}
+        body={tooltipBody}
+        place={tooltipPlace}
+        onPlace={onTooltipPlace}
         roundEnds={roundEnds}
       />
       {overlay}

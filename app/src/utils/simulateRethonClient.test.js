@@ -47,6 +47,17 @@ describe("quickScore", () => {
     await expect(quickScore([], [])).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  // Every new process asked with an empty list, which the server refuses:
+  // two 422s in the console per start (audit U4). Under three elements it
+  // would answer with nulls anyway.
+  it("makes no request for fewer than three elements", async () => {
+    const { quickScore, fetchMock } = await load("dev");
+    const el = (id) => ({ id, type: "judgment", status: "active" });
+    await expect(quickScore([], [])).resolves.toBeNull();
+    await expect(quickScore([el("J1"), el("J2")], [])).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 // None of the rethon routes reads the visitor's key or model, and score_changes
@@ -66,7 +77,8 @@ describe("the visitor's API key", () => {
     );
     const client = await load("dev");
     await client.scoreChanges(STATE);
-    await client.quickScore([], []);
+    const three = ["J1", "J2", "J3"].map((id) => ({ id }));
+    await client.quickScore(three, []);
     await client.scorePerRound(STATE);
     await client.simulateRethon(STATE, true);
     await client.simulateRethonStep(STATE, true);

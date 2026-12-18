@@ -352,6 +352,26 @@ test.describe("Accessibility", () => {
     await badge.focus();
     await page.keyboard.press("Enter");
     await expect(badge).toHaveAttribute("aria-pressed", "true");
+    // Selecting rebuilt the panel under the badge; the focus is put back on
+    // the card it was in rather than dropped to the page.
+    await expect(panel.locator('[data-card-key="el:J1"]').first()).toBeFocused();
+
+    // The cards are one list for the keyboard: one Tab stop, ↓ to the next
+    // card, Space to select it, Enter into its wording and Escape back out.
+    expect(await panel.locator('[data-card-key][tabindex="0"]').count()).toBe(1);
+    await page.keyboard.press("ArrowDown");
+    const next = await page.evaluate(() => document.activeElement?.dataset.cardKey);
+    expect(next).toBeTruthy();
+    expect(next).not.toBe("el:J1");
+    const nextCard = panel.locator(`[data-card-key="${next}"]`).first();
+    await page.keyboard.press("Space");
+    await expect(nextCard).toHaveAttribute("data-selected", /.*/);
+    await expect(nextCard).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(nextCard.locator("textarea")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(nextCard.locator("textarea")).toHaveCount(0);
+    await expect(nextCard).toBeFocused();
 
     // And its card's actions open from the keyboard, and Escape shuts them.
     // The dialog takes the focus, keeps Tab inside it, and on Escape hands the
@@ -389,10 +409,20 @@ test.describe("Accessibility", () => {
     await park(page);
 
     // Anything clickable that cannot be tabbed to is invisible to a keyboard
-    // user, however it is styled.
+    // user, however it is styled. Except inside the text panel's cards: they
+    // are one list, the arrows go from card to card, and a card's controls are
+    // tabbed to from that card (`cardFocus.js`) — so every card there is in
+    // the list, and one of them is the stop.
+    const cards = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-card-key]")].map((el) => el.tabIndex),
+    );
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.every((t) => t === 0 || t === -1)).toBe(true);
+    expect(cards.filter((t) => t === 0)).toHaveLength(1);
     const unreachable = await page.evaluate(() =>
       [...document.querySelectorAll("button, a[href], input, select, textarea")]
         .filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0)
+        .filter((el) => !el.closest("[data-card-key]"))
         .filter((el) => el.tabIndex < 0 && !el.disabled)
         .map((el) => `${el.tagName}:${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 40)}`),
     );

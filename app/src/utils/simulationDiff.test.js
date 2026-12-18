@@ -6,9 +6,44 @@ import {
   positionAt,
   positionChanges,
   previewOf,
+  simulationInputKey,
   stepChanges,
   stepLog,
 } from "./simulationDiff.js";
+
+// Whether a shown result is stale: it is, exactly when the request would differ.
+describe("simulationInputKey", () => {
+  const el = (id, status = "active", extra = {}) => ({
+    id,
+    type: "judgment",
+    status,
+    text: id,
+    ...extra,
+  });
+  const state = (...elements) => ({ elements, relations: [] });
+  const key = (s) => simulationInputKey(s, null, 1);
+
+  it("reads a revision as the element still held: wording and status alike", () => {
+    expect(key(state(el("J1", "revised", { text: "Reworded" })))).toBe(
+      key(state(el("J1"))),
+    );
+  });
+
+  it("still tells held from withdrawn, rejected and possible", () => {
+    const held = key(state(el("J1", "revised")));
+    for (const status of ["withdrawn", "rejected", "possible"])
+      expect(key(state(el("J1", status)))).not.toBe(held);
+  });
+
+  it("changes with a type, the weights or the depth", () => {
+    const s = state(el("J1"));
+    expect(key(state(el("J1", "active", { type: "principle" })))).not.toBe(
+      key(s),
+    );
+    expect(simulationInputKey(s, { account: 1 }, 1)).not.toBe(key(s));
+    expect(simulationInputKey(s, null, 2)).not.toBe(key(s));
+  });
+});
 
 const e = (id, overrides = {}) => ({
   id,

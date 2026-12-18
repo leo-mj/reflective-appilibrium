@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { gotoHome, loadSample, park } from "./helpers.js";
+import { gotoHome, loadSample, park, smallestId } from "./helpers.js";
 
 /**
  * Runs only under the `mobile` project (iPhone 13 viewport), where the header
@@ -110,22 +110,10 @@ test.describe("Narrow layout", () => {
     await gotoHome(page);
     await loadSample(page);
 
-    // Each id's size on screen: its font size times the canvas's zoom.
-    const smallestId = () =>
-      page.$$eval("svg text", (texts) =>
-        Math.min(
-          ...texts
-            .filter((t) => /^[JPT]\d+$/.test(t.textContent))
-            .map(
-              (t) =>
-                parseFloat(t.getAttribute("font-size")) * t.getScreenCTM().a,
-            ),
-        ),
-      );
     // The view opens at zoom 1, where the smallest id is 13px; wait for the
     // fit to have come down from that before judging it.
-    await expect.poll(smallestId).toBeLessThan(12.5);
-    expect(await smallestId()).toBeGreaterThanOrEqual(9.9);
+    await expect.poll(() => smallestId(page)).toBeLessThan(12.5);
+    expect(await smallestId(page)).toBeGreaterThanOrEqual(9.9);
 
     const legend = page.getByRole("button", { name: /^Legend/ });
     await expect(legend).toHaveAttribute("aria-expanded", "false");

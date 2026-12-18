@@ -4,7 +4,8 @@
  */
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { scoreChanges, scorePerRound } from "../utils/simulateRethonClient.js";
+import { scorePerRound } from "../utils/simulateRethonClient.js";
+import { useWithdrawalDeltas } from "../hooks/useWithdrawalDeltas.js";
 import { RoundScoresChart } from "./graphs_shared/RoundScoresChart.jsx";
 import {
   ARGUMENT_RELATION_TYPES,
@@ -13,10 +14,16 @@ import {
 import { BACKEND_ENABLED } from "../config.js";
 import { C } from "../constants/colors.js";
 import { groupsOf } from "../utils/groupUtils.js";
-import { withdrawalScale } from "../utils/withdrawalScale.js";
 import { useTextTabData } from "../hooks/useTextTabData.js";
 import { useActiveSection } from "../hooks/useActiveSection.js";
 import { Ctx } from "./text_panel/TextTabContext.js";
+import { linkCardKey, useCardEditing } from "./text_panel/cardEditing.js";
+import {
+  CardFocusCtx,
+  cardKey,
+  cardsIn,
+  useCardFocus,
+} from "./text_panel/cardFocus.js";
 import {
   ArgumentCard,
   ElementCard,
@@ -98,7 +105,8 @@ const NAV_SECTIONS = [
   { key: "judgments", label: "J", name: "judgments" },
   { key: "principles", label: "P", name: "principles" },
   { key: "theories", label: "T", name: "theories" },
-  { key: "arguments", label: "Arguments", name: "arguments" },
+  // Cut to fit the bar; the name keeps the word for a screen reader.
+  { key: "arguments", label: "Args", name: "arguments" },
   { key: "relations", label: "Relations", name: "relations" },
   // The user's own filing, before the analysis of it.
   { key: "groups", label: "Groups", name: "groups" },
@@ -108,6 +116,10 @@ const NAV_SECTIONS = [
   { key: "coherence", label: "Coherence", name: "coherence" },
   { key: "log", label: "Log", name: "log" },
 ];
+
+/** The arguments' pill, which the relations section takes when it holds the
+ * arguments alone. */
+const ARGUMENTS_PILL = NAV_SECTIONS.find((s) => s.key === "arguments").label;
 
 // ─── TextTab ──────────────────────────────────────────────────────────────────
 
@@ -120,8 +132,12 @@ export function TextTab({
   selectedRel,
   onSelectRel,
   onEditRequest,
-  onEditRelRequest,
+  onReviseText = null,
+  onSetConfidence = null,
+  onReviseRelation = null,
+  onReviseArgument = null,
   onWithdrawRequest,
+  onRejectRequest,
   onWithdrawRelRequest,
   onReinstate,
   onReinstateRel,
@@ -167,68 +183,13 @@ export function TextTab({
   const search = searchProp ?? ownSearch;
   const setSearch = onSearch ?? setOwnSearch;
   const [collapsed, setCollapsed] = useState(DEFAULT_COLLAPSED_SECTIONS);
-  /**
-   * @type {[Record<string,{delta_account:number,delta_systematicity:number}|null>|null, Function]}
-   * null = not yet computed
-   */
-  const [withdrawalDeltas, setWithdrawalDeltas] = useState(null);
-
-  // Recompute withdrawal deltas whenever active/revised J/P/T elements or
-  // their argument relations change. Stable string key avoids spurious fires.
-  const withdrawalKey = useMemo(
-    () =>
-      [
-        ...state.elements
-          .filter(
-            (e) =>
-              (e.status === "active" || e.status === "revised") &&
-              (e.type === "judgment" ||
-                e.type === "principle" ||
-                e.type === "theory"),
-          )
-          .map((e) => `${e.id}:${e.status}`),
-        `rels:${
-          state.relations.filter((r) => ARGUMENT_RELATION_TYPES.has(r.type))
-            .length
-        }`,
-      ]
-        .sort()
-        .join(","),
-    [state.elements, state.relations],
-  );
-
-  // Quantised, so it holds still while the numbers move under it — see
-  // {@link module:utils/withdrawalScale}.
-  const deltaScale = useMemo(
-    () => withdrawalScale(withdrawalDeltas),
-    [withdrawalDeltas],
-  );
-
-  useEffect(() => {
-    // Nothing to score at round 0, and the server refuses an empty element
-    // list (422) — History arrives there on every visit.
-    if (!BACKEND_ENABLED || state.elements.length === 0) return;
-    let cancelled = false;
-    scoreChanges(state, true, weights).then((result) => {
-      if (cancelled || !result) return;
-      setWithdrawalDeltas(
-        Object.fromEntries(
-          result.withdrawal_deltas.map((d) => [
-            d.element_id,
-            d.delta_account != null
-              ? {
-                  delta_account: d.delta_account,
-                  delta_systematicity: d.delta_systematicity,
-                }
-              : null,
-          ]),
-        ),
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [withdrawalKey, weights]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The scores under each card's "If withdrawn", shared with the card a click
+  // on a node pins over the graph.
+  const {
+    deltas: withdrawalDeltas,
+    scale: deltaScale,
+    updating: withdrawalUpdating,
+  } = useWithdrawalDeltas(state, weights);
 
   const [roundScores, setRoundScores] = useState(null);
   const [roundScoresLoading, setRoundScoresLoading] = useState(false);
@@ -360,6 +321,29 @@ export function TextTab({
 
   const activeSection = useActiveSection(sectionRefs, scrollRef);
 
+  // Which card is open as its editor, held here so the editor outlives the
+  // card a rebuild replaces (cardEditing.js).
+  const cardEditing = useCardEditing(state.relations);
+  // The card "Just added" shows, while it is shown: a second card for its
+  // item, which the editor stays off unless it was opened there.
+  const addedCardKey =
+    !highlightedIds && pinnedRel ? linkCardKey(pinnedRel) : null;
+
+  // The cards as one list for the keyboard: one Tab stop, the arrows between
+  // cards, and the focus kept on a card that selecting moves (cardFocus.js).
+  // Until the reader has been on a card, the stop is the selection's.
+  const listRef = useRef(null);
+  const cardFocus = useCardFocus(
+    listRef,
+    selected
+      ? cardKey.element(selected)
+      : selectedRel
+        ? linkCardKey(selectedRel)
+        : null,
+    // An arrow that reaches a folded section opens it.
+    (key) => setCollapsed((prev) => ({ ...prev, [key]: false })),
+  );
+
   // ── Nav bar items ─────────────────────────────────────────────────────────
   // Split relations into argument groups (entails/precludes with a shared
   // argumentId) and plain relations, so each gets its own section + count.
@@ -409,11 +393,13 @@ export function TextTab({
   };
   const navItems = NAV_SECTIONS.map(({ key, label, name }) => {
     // In "hide non-entails" mode the relations section holds the arguments and
-    // is titled as such, so its pill and tooltip have to follow.
+    // is titled as such, so its pill and tooltip have to follow. Its label is
+    // the arguments' own pill's: written out here, it stayed "Arguments" when
+    // that one became "Args", in the view the app opens in.
     const asArguments = key === "relations" && hideNonEntailsRels;
     return {
       key,
-      label: asArguments ? "Arguments" : label,
+      label: asArguments ? ARGUMENTS_PILL : label,
       name: asArguments ? "arguments" : name,
       ...sectionMeta[key],
     };
@@ -429,8 +415,18 @@ export function TextTab({
         selectedRel,
         onSelectRel: isWide ? onSelectRel : () => {},
         onEditRequest,
-        onEditRelRequest,
+        // Absent, a card's statement is text only (History's past steps).
+        onReviseText,
+        onSetConfidence,
+        // Absent, a relation's or argument's card is read only.
+        onReviseRelation,
+        onReviseArgument,
+        // Offer only argument steps where the view hides the rest.
+        argumentsOnly: hideNonEntailsRels,
+        ...cardEditing,
+        addedCardKey,
         onWithdrawRequest,
+        onRejectRequest,
         onWithdrawRelRequest,
         onReinstate,
         onReinstateRel,
@@ -442,6 +438,7 @@ export function TextTab({
         withdrawalDeltas,
         // One scale for every card, so the bars can be read down the list.
         withdrawalScale: deltaScale,
+        withdrawalUpdating,
         groups,
         onToggleGroup,
         onEditGroupRequest,
@@ -467,6 +464,17 @@ export function TextTab({
             isCollapsed={isCollapsed}
             search={search}
             onSearch={setSearch}
+            // From the search to the cards: the first of what it found, or
+            // the card the list's Tab stop is on.
+            onLeave={(where) => {
+              const cards = cardsIn(listRef.current);
+              const card =
+                where === "first"
+                  ? cards[0]
+                  : (cards.find((c) => c.tabIndex === 0) ?? cards[0]);
+              card?.focus();
+              return Boolean(card);
+            }}
             onNavigate={navigateTo}
             isWide={isWide}
           />
@@ -475,6 +483,8 @@ export function TextTab({
         <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
           <div
             ref={scrollRef}
+            // Thin, and faded until the pointer is over the list (index.css).
+            className="text-panel-scroll"
             onScroll={(e) =>
               setScrolledDown(e.currentTarget.scrollTop > TOP_BUTTON_AT)
             }
@@ -487,119 +497,116 @@ export function TextTab({
               padding: `0 4px ${TOP_BUTTON_CLEARANCE}px`,
               background: C.bg,
               color: C.text,
+              // The scrollbar on the left, where the cards' badges are and away
+              // from the divider the graph begins at. A browser puts it on the
+              // side a box's text starts from, so the box runs right to left
+              // and its content is put back to left to right just inside.
+              direction: "rtl",
             }}
           >
-            <HistoryRoundBanner historyView={historyView} />
+            <div
+              ref={listRef}
+              style={{ direction: "ltr" }}
+              onKeyDown={cardFocus.onKeyDown}
+              onFocus={cardFocus.onFocus}
+            >
+              <CardFocusCtx.Provider value={cardFocus.context}>
+                <HistoryRoundBanner historyView={historyView} />
 
-            {/* A new process, not History's round 0: that is a projection of
+                {/* A new process, not History's round 0: that is a projection of
                 one that has elements, and says so in the banner above. */}
-            {!historyView && state.elements.length === 0 && (
-              <div style={{ padding: "12px 8px 4px" }}>
-                <EmptyProcessGuide isWide={isWide} />
-              </div>
-            )}
+                {!historyView && state.elements.length === 0 && (
+                  <div style={{ padding: "12px 8px 4px" }}>
+                    <EmptyProcessGuide isWide={isWide} />
+                  </div>
+                )}
 
-            {/* The bars' colours say which way a score moves, not whether that
-                is good news, and a positive change reads as a merit unless
-                told otherwise. Once for the panel; each bar's hover text says
-                it again for a reader far down the list. */}
-            {withdrawalDeltas &&
-              Object.values(withdrawalDeltas).some(Boolean) && (
-                <div
-                  style={{
-                    fontSize: 11,
-                    lineHeight: 1.4,
-                    color: C.dim,
-                    padding: "6px 4px 2px",
-                  }}
-                >
-                  If withdrawn: + (orange) means the position would score
-                  higher without that element; − (teal) means it is earning
-                  its place.
-                </div>
-              )}
+                {highlightedIds && (
+                  <HighlightedSection
+                    selectedRel={selectedRel}
+                    selected={selected}
+                    selectedEls={selectedEls}
+                    selectedGroup={selectedGroup}
+                    neighbourEls={neighbourEls}
+                    hlRels={hlRels}
+                    restEls={restEls}
+                    restRels={restRels}
+                  />
+                )}
 
-            {highlightedIds && (
-              <HighlightedSection
-                selectedRel={selectedRel}
-                selected={selected}
-                selectedEls={selectedEls}
-                selectedGroup={selectedGroup}
-                neighbourEls={neighbourEls}
-                hlRels={hlRels}
-                restEls={restEls}
-                restRels={restRels}
-              />
-            )}
-
-            {!highlightedIds && (pinnedEl || pinnedRel) && (
-              <>
-                <SectionHeader title="Just added" />
-                {pinnedEl && <ElementCard e={pinnedEl} />}
-                {pinnedRel &&
-                  (pinnedArgRels ? (
-                    <ArgumentCard rels={pinnedArgRels} />
-                  ) : (
-                    <RelationCard
-                      key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
-                      r={pinnedRel}
+                {!highlightedIds && (pinnedEl || pinnedRel) && (
+                  <>
+                    <div data-card-section="added">
+                      <SectionHeader title="Just added" />
+                      {pinnedEl && <ElementCard e={pinnedEl} />}
+                      {pinnedRel &&
+                        (pinnedArgRels ? (
+                          <ArgumentCard rels={pinnedArgRels} added />
+                        ) : (
+                          <RelationCard
+                            key={`${pinnedRel.from}-${pinnedRel.to}-${pinnedRel.type}-${pinnedRel.addedRound ?? 1}`}
+                            r={pinnedRel}
+                            added
+                          />
+                        ))}
+                    </div>
+                    <div
+                      style={{
+                        borderTop: `1px solid ${C.border}`,
+                        margin: "4px 0 8px",
+                      }}
                     />
-                  ))}
-                <div
-                  style={{
-                    borderTop: `1px solid ${C.border}`,
-                    margin: "4px 0 8px",
-                  }}
-                />
-              </>
-            )}
+                  </>
+                )}
 
-            {!highlightedIds && (
-              <SectionListing
-                refJudgments={refJudgments}
-                refPrinciples={refPrinciples}
-                refTheories={refTheories}
-                refArguments={refArguments}
-                refRelations={refRelations}
-                displayEls={displayEls}
-                displayRels={displayRels}
-                isCollapsed={isCollapsed}
-                toggle={toggle}
-                showRelations={!hideNonEntailsRels}
-              />
-            )}
+                {!highlightedIds && (
+                  <SectionListing
+                    refJudgments={refJudgments}
+                    refPrinciples={refPrinciples}
+                    refTheories={refTheories}
+                    refArguments={refArguments}
+                    refRelations={refRelations}
+                    displayEls={displayEls}
+                    displayRels={displayRels}
+                    isCollapsed={isCollapsed}
+                    toggle={toggle}
+                    showRelations={!hideNonEntailsRels}
+                  />
+                )}
 
-            {/* The user's own filing comes before the analysis of it. */}
-            {!highlightedIds && (
-              <GroupSection
-                state={state}
-                groups={groups}
-                sectionRef={refGroups}
-                collapsed={isCollapsed("groups")}
-                onToggle={() => toggle("groups")}
-              />
-            )}
+                {/* The user's own filing comes before the analysis of it. */}
+                {!highlightedIds && (
+                  <GroupSection
+                    state={state}
+                    groups={groups}
+                    sectionRef={refGroups}
+                    collapsed={isCollapsed("groups")}
+                    onToggle={() => toggle("groups")}
+                  />
+                )}
 
-            {(hasCoherence || clusterCount > 0) && (
-              <CoherenceSection
-                coherence={coherence}
-                state={state}
-                clusters={clusters}
-                sectionRef={clusterSectionRef}
-                isCollapsed={isCollapsed("coherence")}
-                onToggle={() => toggle("coherence")}
-              />
-            )}
+                {(hasCoherence || clusterCount > 0) && (
+                  <CoherenceSection
+                    coherence={coherence}
+                    state={state}
+                    clusters={clusters}
+                    sectionRef={clusterSectionRef}
+                    isCollapsed={isCollapsed("coherence")}
+                    onToggle={() => toggle("coherence")}
+                  />
+                )}
 
-            {state.log.length > 0 && (
-              <LogSection
-                log={state.log}
-                sectionRef={refLog}
-                isCollapsed={isCollapsed("log")}
-                onToggle={() => toggle("log")}
-                search={search}
-              />
-            )}
+                {state.log.length > 0 && (
+                  <LogSection
+                    log={state.log}
+                    sectionRef={refLog}
+                    isCollapsed={isCollapsed("log")}
+                    onToggle={() => toggle("log")}
+                    search={search}
+                  />
+                )}
+              </CardFocusCtx.Provider>
+            </div>
           </div>
 
           {/* Only once there is something to scroll back from: on a short or
@@ -613,7 +620,8 @@ export function TextTab({
                 zIndex: 99,
                 position: "absolute",
                 bottom: 10,
-                left: 10,
+                // Clear of the scrollbar, which is on this side.
+                left: 22,
                 background: C.panel,
                 border: `1px solid ${C.border}`,
                 borderRadius: 6,
@@ -670,7 +678,9 @@ export function TextTab({
                   width: "100%",
                 }}
               >
-                {roundScoresLoading ? "Calculating…" : "Calculate achievement (Z)"}
+                {roundScoresLoading
+                  ? "Calculating…"
+                  : "Calculate achievement (Z)"}
               </button>
             )}
           </div>

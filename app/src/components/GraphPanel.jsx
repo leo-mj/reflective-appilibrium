@@ -141,12 +141,16 @@ export function GraphPanel({
   onSelectRel,
   onAddElement,
   onReviseElementText,
+  // The pinned card's in-place edits, each one step with its notice.
+  onReviseCardText = null,
+  onSetConfidence = null,
   onAddRelation,
   onAddNewArgument,
   onDeleteRelationsByArgId,
   onQuestionnaireSelectAnswer,
   onScrollToRelations,
   onRejectElements,
+  onWithholdElements,
   onRejectRelations,
   onSaveReview,
   onDiscardReview,
@@ -167,6 +171,7 @@ export function GraphPanel({
   onUngroup,
   onEditRequest,
   onWithdrawRequest,
+  onRejectRequest,
   onReinstate,
   ready,
   isSample,
@@ -183,6 +188,7 @@ export function GraphPanel({
   historyUnit = "step",
   onHistoryUnitChange,
   historyState = null,
+  onShowInText = null,
 }) {
   const [useDummyAssist, setUseDummyAssist] = useState(false);
   // The public site's ordinary first state: the build has the LLM features, the
@@ -324,6 +330,7 @@ export function GraphPanel({
               onAddRelation={onAddRelation}
               onEditRequest={onEditRequest}
               onWithdrawRequest={onWithdrawRequest}
+              onRejectRequest={onRejectRequest}
               onReinstate={onReinstate}
               onCtrlChainSelect={onCtrlChainSelect}
               onCreateGroup={onCreateGroup}
@@ -336,6 +343,10 @@ export function GraphPanel({
               equilibriumPreview={equilibriumPreview}
               focus={focus}
               search={search}
+              weights={weights}
+              onShowInText={onShowInText}
+              onReviseText={onReviseCardText}
+              onSetConfidence={onSetConfidence}
             />
           )}
           {/* Over the empty canvas, centred, and taking no pointer but its own:
@@ -403,6 +414,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}
@@ -421,6 +433,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}
@@ -439,6 +452,7 @@ export function GraphPanel({
                 state={state}
                 onAddElement={onAddElement}
                 onRejectElements={onRejectElements}
+                onWithholdElements={onWithholdElements}
                 autoFetch={autoFetch}
                 workflowPhase={workflowPhase}
                 workflowNextPhase={workflowNextPhase}

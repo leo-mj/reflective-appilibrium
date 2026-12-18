@@ -53,7 +53,7 @@ function rawSettings() {
  * unreadable. The same object is returned until the stored string changes, so
  * it is safe as a `useSyncExternalStore` snapshot and as an effect dependency.
  *
- * @returns {{ apiKey?: string, baseUrl?: string, model?: string }|null}
+ * @returns {{ apiKey?: string, serverKey?: boolean, baseUrl?: string, model?: string }|null}
  */
 export function readLLMSettings() {
   const raw = rawSettings();
@@ -68,13 +68,27 @@ export function readLLMSettings() {
 }
 
 /**
- * Whether a key the backend can actually use is saved. A settings object with a
- * model but no `apiKey` is not one — that is what a cleared key leaves behind.
+ * Whether `settings` name a key the backend can use: one held in this tab, or
+ * the server's own for that provider. The second is a local backend lending a
+ * key from its `.env` (`LLM_API_KEYS`); the request then carries no
+ * `x-api-key`, and the backend fills it in for a caller on localhost. The modal
+ * marks it `serverKey` on Save, having been told by the backend that it holds
+ * one. Counting only `apiKey` left that setup reading as keyless, so every
+ * assist tab fell back to samples or was disabled, and never asked.
  *
+ * A settings object with a model and neither is not one — that is what a
+ * cleared key leaves behind.
+ *
+ * @param {{ apiKey?: string, serverKey?: boolean }|null|undefined} settings
  * @returns {boolean}
  */
+export function holdsKey(settings) {
+  return Boolean(settings?.apiKey || settings?.serverKey);
+}
+
+/** Whether a key the backend can actually use is saved. See {@link holdsKey}. */
 export function hasLLMKey() {
-  return Boolean(readLLMSettings()?.apiKey);
+  return holdsKey(readLLMSettings());
 }
 
 /**

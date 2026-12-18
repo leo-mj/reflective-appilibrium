@@ -17,13 +17,16 @@
  */
 
 import { removeFromGroups } from "./groupUtils.js";
-import { argumentSignature, byArgument, processesOf } from "./mergeStates.js";
 import {
-  ARGUMENT_RELATION_TYPES,
-  argumentRelationType,
+  argumentSignature,
+  byArgument,
+  collapsePremises,
+  processesOf,
+} from "./mergeStates.js";
+import {
   historyOf,
-  isWithdrawnNow,
   makeLogEntry,
+  revisedStatus,
   withUserEdit,
 } from "./stateUtils.js";
 
@@ -152,15 +155,17 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
   const reworded = wording !== kept.text;
   const keptNext = { ...kept, confidence };
   if (reworded) {
+    // A rejected element stays rejected, as any revision leaves it.
+    const { status, reinstates } = revisedStatus(kept);
     Object.assign(keptNext, {
       text: wording,
       origin: withUserEdit(kept.origin),
-      status: "revised",
+      status,
       previousText: kept.text,
       revisedRound: round,
       history: [
         ...historyOf(kept),
-        ...(isWithdrawnNow(kept) ? [{ round, type: "reinstated" }] : []),
+        ...(reinstates ? [{ round, type: "reinstated" }] : []),
         { round, type: "revised", previousText: kept.text },
       ],
     });
@@ -189,17 +194,7 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
       continue;
     }
     // Two premises that are now one element are one premise.
-    const premises = mapped.filter(
-      (r, i) => mapped.findIndex((s) => s.from === r.from) === i,
-    );
-    const isArgument =
-      !key.startsWith("solo-") && ARGUMENT_RELATION_TYPES.has(premises[0].type);
-    const retyped = isArgument
-      ? premises.map((r) => ({
-          ...r,
-          type: argumentRelationType(premises.length, r.type.includes("precludes")),
-        }))
-      : premises;
+    const retyped = collapsePremises(key, mapped);
     const sig = argumentSignature(retyped);
     if (seen.has(sig)) {
       dropped += rels.length;
@@ -256,10 +251,10 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
     ...state.log,
     makeLogEntry(
       round,
-      `${removeId} (process ${letters(removeId)}) merged into ${keepId} (process ${letters(keepId)}) as the same ${kept.type}.` +
-        (reason ? ` Suggested because: ${reason}` : ""),
       "Merged elements",
       changes,
+      `${removeId} (process ${letters(removeId)}) merged into ${keepId} (process ${letters(keepId)}) as the same ${kept.type}.` +
+        (reason ? ` Suggested because: ${reason}` : ""),
     ),
   ];
   return next;

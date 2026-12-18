@@ -8,13 +8,21 @@
 import { useContext } from "react";
 import { C } from "../../constants/colors.js";
 import {
-  COMPACT_BTN_STYLE,
   CONTENT_FONT_SIZE,
   GHOST_BTN_STYLE,
-  WITHDRAW_BTN_STYLE,
+  ICON_BTN_STYLE,
+  META_FONT_SIZE,
 } from "../../constants/textTabStyles.js";
+import {
+  CheckIcon,
+  EditIcon,
+  RevertIcon,
+  WithdrawIcon,
+  XIcon,
+} from "../Icons.jsx";
 import { Ctx } from "./TextTabContext.js";
 import { Tooltip } from "../Tooltip.jsx";
+import { cardKey, cardKeyDown, useCardFocusList } from "./cardFocus.js";
 
 // ─── Highlight ────────────────────────────────────────────────────────────────
 
@@ -213,10 +221,18 @@ export function SectionHeader({ title, onAdd, addLabel, collapsed, onToggle }) {
  *
  * Selection is a ring outside the border rather than a stronger tint, which a
  * solid fill leaves no room for.
+ *
+ * `member`: on a card that is not the element's own — a group's or a
+ * cluster's member row. It selects the element, as any badge does, and the
+ * focus then goes to the element's own card (`keep` with `move`), which
+ * selecting puts at the top of the panel: the group's card goes in the
+ * rebuild, and a cluster's stays far down the list. Nor is it the card's
+ * select button, which would hand the focus to the group or cluster.
  */
-export function Badge({ id, inert = false }) {
+export function Badge({ id, inert = false, member = false }) {
   const { badgeColor, badgeFill, badgeTextColor, selected, onSelect } =
     useContext(Ctx);
+  const list = useCardFocusList();
   const stroke = badgeColor(id);
   const fill = badgeFill(id);
   const ink = badgeTextColor(id);
@@ -250,13 +266,19 @@ export function Badge({ id, inert = false }) {
   return (
     <button
       type="button"
-      onClick={() => onSelect((prev) => (prev === id ? null : id))}
+      onClick={() => {
+        if (member) list?.keep(cardKey.element(id), { move: true });
+        onSelect((prev) => (prev === id ? null : id));
+      }}
       // "J1" alone is an accessible name with no word in it — it tells a screen
       // reader nothing about what pressing it would do. The visible text is
       // kept inside the label, as WCAG 2.5.3 requires of any control that has
       // one, so voice control still reaches it by the name on screen.
       aria-label={`Select ${id}`}
       aria-pressed={isSelected}
+      // The card it sits on keeps the focus once selecting has rebuilt the
+      // panel (cardFocus.js).
+      data-card-select={!member || undefined}
       className="tap-target-sm"
       style={{
         fontSize: 12,
@@ -267,7 +289,12 @@ export function Badge({ id, inert = false }) {
         background: fill,
         color: ink,
         border: `1px solid ${stroke}`,
-        boxShadow: isSelected ? `0 0 0 2px ${stroke}` : "none",
+        // Selected: a ring standing off the badge. It was a 2px shadow tight
+        // to it, in its own border colour, which read as a slightly larger
+        // badge rather than a ring. The keyboard's mark on a card is the same
+        // ring (index.css, `--select-ring`): one look for "this card".
+        ...(isSelected && { outline: `2px solid ${stroke}`, outlineOffset: 2 }),
+        "--select-ring": stroke,
         flexShrink: 0,
         lineHeight: 1.8,
         cursor: "pointer",
@@ -383,7 +410,7 @@ export function StatField({ label, color, title, wrap, span, children }) {
         </div>
         <div
           style={{
-            fontSize: CONTENT_FONT_SIZE,
+            fontSize: META_FONT_SIZE,
             lineHeight: 1.5,
             color: color ?? C.text,
             minWidth: 0,
@@ -414,14 +441,25 @@ export function StatField({ label, color, title, wrap, span, children }) {
  *
  * @param {Object} props
  * @param {string} props.label
+ * @param {boolean} [props.updating] - New numbers are on their way.
  */
-export function StatSection({ label, children }) {
+export function StatSection({ label, updating = false, children }) {
   return (
-    <div style={{ marginTop: 8 }}>
+    <div style={{ marginTop: 6 }} aria-busy={updating || undefined}>
       <div style={{ ...STAT_LABEL_STYLE, color: C.dim, marginBottom: 2 }}>
         {label}
+        {/* The numbers under it are the last answer, for the position as it
+            was: said in words, and the bars faded, until the new ones come. */}
+        {updating && <span data-updating> · updating…</span>}
       </div>
-      {children}
+      <div
+        style={{
+          opacity: updating ? 0.5 : 1,
+          transition: "opacity 0.2s ease",
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -472,7 +510,7 @@ export function DeltaBar({
         gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2.2fr) auto",
         alignItems: "center",
         gap: 8,
-        fontSize: CONTENT_FONT_SIZE,
+        fontSize: META_FONT_SIZE,
         lineHeight: 1.7,
       }}
     >
@@ -530,63 +568,6 @@ export function DeltaBar({
         </span>
       </Tooltip>
     </div>
-  );
-}
-
-// ─── Details disclosure ───────────────────────────────────────────────────────
-
-/**
- * The card's own "Hide details" control, on the rule that separates the claim
- * from everything said about it.
- *
- * The statement is what a reader scans a list of cards for; the stats are what
- * they look at once they have found one. Folding them away is how a panel of
- * two dozen cards stays a list of claims — and it is per card rather than a
- * global setting because it is the one card in hand that is being examined.
- *
- * The visible words are the accessible name (WCAG 2.5.3), the chevron is
- * decorative, and `aria-expanded` carries the state that the rotation shows.
- *
- * @param {Object} props
- * @param {boolean} props.open
- * @param {Function} props.onToggle
- * @param {string} props.controls - Id of the region it opens.
- */
-export function DetailsToggle({ open, onToggle, controls }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      aria-controls={controls}
-      className="tap-target"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        background: "none",
-        border: "none",
-        padding: "2px 0",
-        margin: 0,
-        color: C.dim,
-        cursor: "pointer",
-        fontSize: 10,
-        lineHeight: 1.6,
-      }}
-    >
-      <span
-        aria-hidden="true"
-        style={{
-          fontSize: 9,
-          display: "inline-block",
-          transition: "transform 0.15s",
-          transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-        }}
-      >
-        ▼
-      </span>
-      {open ? "Hide details" : "Show details"}
-    </button>
   );
 }
 
@@ -665,65 +646,284 @@ export function HistoryRoundBanner({ historyView }) {
 // ─── Action buttons ───────────────────────────────────────────────────────────
 
 /**
+ * Revise, and the ways out of the state the item is in — the only way to
+ * change it, so which of them appear decides where an item can go.
+ *
+ * An element is in one of three states, as rethon reads them — accepted,
+ * withheld (withdrawn: held neither way) or rejected (held false) — and its
+ * card offers the other two: `onAccept`, `onWithhold`, `onReject`, in that
+ * order, whichever are given. A relation has no negation to hold, so it is
+ * withdrawn or reinstated: `onWithdraw`, `onReinstate`.
+ *
+ * Icons in circles, named by `aria-label` and tooltip (see
+ * {@link module:constants/textTabStyles.ICON_BTN_STYLE}). There was a worded
+ * form for the card a click pinned over the graph; that card is the text
+ * panel's own now, so every card wears these.
+ *
  * @param {Object}    props
- * @param {Function}  props.onRevise
+ * @param {Function} [props.onRevise] - Absent where the item cannot be
+ *   revised from here: an argument on History's past steps.
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
  * @param {Function} [props.onWithdraw]
  * @param {Function} [props.onReinstate]
- * @param {boolean}  [props.compact]  Wide-screen size: the metadata chips' type
- *   scale rather than the panel's, so the header reads as one band. See
- *   {@link module:constants/textTabStyles.COMPACT_BTN_STYLE}. The graph's pinned
- *   -node tooltip leaves this off — there the buttons are the only thing in a
- *   small popover, with no chips to sit level with.
  * @param {string}   [props.label] - The group's name, for a screen reader:
  *   what the buttons act on.
  */
 export function ActionButtons({
   onRevise,
+  onAccept,
+  onWithhold,
+  onReject,
   onWithdraw,
   onReinstate,
-  compact = false,
   label = "Item actions",
 }) {
-  const ghost = compact
-    ? { ...GHOST_BTN_STYLE, ...COMPACT_BTN_STYLE }
-    : GHOST_BTN_STYLE;
-  const withdraw = compact
-    ? { ...WITHDRAW_BTN_STYLE, ...COMPACT_BTN_STYLE }
-    : WITHDRAW_BTN_STYLE;
   return (
     // Grouped and named: a card holds several buttons — the id badge among them
     // — and "Revise" on its own says nothing about what it revises.
     <div
       role="group"
       aria-label={label}
-      style={{ display: "flex", gap: 4, flexShrink: 0 }}
+      style={{ display: "flex", gap: 6, flexShrink: 0 }}
     >
-      <button onClick={onRevise} className="tap-target" style={ghost}>
-        Revise
-      </button>
+      {onRevise && (
+        <IconAction name="Revise" onClick={onRevise}>
+          <EditIcon size="11px" />
+        </IconAction>
+      )}
+      <StateActions
+        onAccept={onAccept}
+        onWithhold={onWithhold}
+        onReject={onReject}
+      />
       {onWithdraw && (
-        <button onClick={onWithdraw} className="tap-target" style={withdraw}>
-          Withdraw
-        </button>
+        // As quiet as Revise: the icons tell the two apart, and a louder
+        // Withdraw on every card drew the eye to the one action that takes an
+        // element out. Not red either, which says final.
+        <IconAction name="Withdraw" onClick={onWithdraw}>
+          <WithdrawIcon size="12px" />
+        </IconAction>
       )}
       {onReinstate && (
-        <button
+        // The text tone of the supports teal: the graph's own fails on the
+        // light panel.
+        <IconAction
+          name="Reinstate"
           onClick={onReinstate}
-          className="tap-target"
-          // The text tone of the supports teal: the graph's own fails as type
-          // on the light panel.
-          style={{ ...ghost, color: C.supportsText }}
+          style={{ borderColor: C.supportsText, color: C.supportsText }}
         >
-          Reinstate
-        </button>
+          <RevertIcon size="11px" />
+        </IconAction>
       )}
     </div>
   );
 }
 
+/**
+ * Where a text card's icon actions stand: over its top-right corner, the same
+ * place on every card. They take no width of their own, so the statement runs
+ * the card's full width; shown — under the pointer, with the focus, while the
+ * card is selected (index.css, `.card-actions`) — they cover the end of its
+ * first line. A column held for them stood empty beside every card the
+ * pointer was not on, about 66px of it.
+ *
+ * The wrapper is what fades, so the soft edge behind the icons goes with them:
+ * left behind, it would lie over the text of every card.
+ *
+ * @param {Object}  props
+ * @param {number} [props.top] - Down from the card's top, to stand level
+ *   with what its first row holds.
+ * @param {boolean} [props.fade] - A soft edge of the panel's ground behind the
+ *   icons, for a card whose first line is text running under them. A
+ *   relation's or argument's first row is badges and a pill, which need none.
+ */
+export function CardActions({ top = 0, fade = false, children }) {
+  return (
+    <div
+      className="card-actions"
+      style={{
+        position: "absolute",
+        top,
+        right: 0,
+        ...(fade
+          ? {
+              paddingLeft: 18,
+              background: `linear-gradient(to right, transparent, ${C.bg} 16px)`,
+            }
+          : null),
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The two states an element is not in, as icons: ✓ Accept, ⊖ Withhold, ✕
+ * Reject, in that order, whichever are given — the assist tabs' three answers
+ * to a suggestion, drawn as they are there. Accept in the supports teal's
+ * text tone, as Reinstate was; Withhold and Reject as quiet as Revise, red
+ * being kept for what cannot be taken back, which neither is.
+ *
+ * @param {Object}    props
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
+ * @param {string}   [props.of] - The element's id, named after the verb where
+ *   the button stands on a line of another card ("Reject J7").
+ */
+function StateActions({ onAccept, onWithhold, onReject, of }) {
+  const name = (verb) => (of ? `${verb} ${of}` : verb);
+  return (
+    <>
+      {onAccept && (
+        <IconAction
+          name={name("Accept")}
+          onClick={onAccept}
+          style={{ borderColor: C.supportsText, color: C.supportsText }}
+        >
+          <CheckIcon size="11px" />
+        </IconAction>
+      )}
+      {onWithhold && (
+        <IconAction name={name("Withhold")} onClick={onWithhold}>
+          <WithdrawIcon size="12px" />
+        </IconAction>
+      )}
+      {onReject && (
+        <IconAction name={name("Reject")} onClick={onReject}>
+          <XIcon size="11px" />
+        </IconAction>
+      )}
+    </>
+  );
+}
+
+/**
+ * One element's two other states, on its own line of an argument's or a
+ * relation's card — what the element's own card would offer. Over the end
+ * of the line, faded in as the card's actions are over the end of the first,
+ * but shown only on the line under the pointer or with the focus in it
+ * (`.line-actions` in index.css): on every line at once, a card of four
+ * premises was a column of buttons. Named with the id, since the card's own
+ * Withdraw, for the whole argument, is a press away.
+ *
+ * @param {Object}    props
+ * @param {string}    props.id
+ * @param {Function} [props.onAccept]
+ * @param {Function} [props.onWithhold]
+ * @param {Function} [props.onReject]
+ */
+export function LineAction({ id, onAccept, onWithhold, onReject }) {
+  return (
+    <div
+      className="line-actions"
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        display: "flex",
+        gap: 6,
+        paddingLeft: 18,
+        background: `linear-gradient(to right, transparent, ${C.bg} 16px)`,
+      }}
+    >
+      <StateActions
+        of={id}
+        onAccept={onAccept}
+        onWithhold={onWithhold}
+        onReject={onReject}
+      />
+    </div>
+  );
+}
+
+/**
+ * One icon action. Its name is given here rather than left to the tooltip, so
+ * a test or a screen reader finds "Withdraw" whether or not the tooltip has
+ * mounted.
+ */
+function IconAction({ name, onClick, style, children }) {
+  return (
+    <Tooltip text={name}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={name}
+        className="tap-target-square"
+        style={{ ...ICON_BTN_STYLE, ...style }}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
 // ─── Coherence group ──────────────────────────────────────────────────────────
 
-export function CoherenceGroup({ title, color, items }) {
+/**
+ * One line of the Coherence section, as a card of the panel's list
+ * (cardFocus.js): the arrows and Page Down/Up reach it, and a screen reader
+ * hears it named with its kind ("Tension: J1 conflicts with P1"). **Space
+ * selects what it is about** — the relation of a tension or possible
+ * support, the element of an orphan — which puts that card at the top of the
+ * panel and lights it on the graph; the line stays where it is, the section
+ * being shown with a selection too, so the next Space is a line away. Drawn
+ * as it was; the keyboard's mark is an outline round the line (index.css,
+ * `.finding-card`), there being no badge on it to ring.
+ *
+ * @param {Object} props
+ * @param {string} props.cardKey
+ * @param {string} props.label - Its name: the kind, then the line.
+ * @param {string} props.color - The rule down its left edge.
+ * @param {{ relation?: Object, element?: string }} [props.subject]
+ * @param {React.ReactNode} props.children
+ */
+export function FindingCard({ cardKey: key, label, color, subject, children }) {
+  const { selected, onSelect, selectedRel, onSelectRel } = useContext(Ctx);
+  const list = useCardFocusList();
+  const { relation, element } = subject ?? {};
+  const isSelected = relation
+    ? selectedRel === relation
+    : !!element && selected === element;
+  const select = relation
+    ? () => onSelectRel((prev) => (prev === relation ? null : relation))
+    : element
+      ? () => onSelect((prev) => (prev === element ? null : element))
+      : () => {};
+  return (
+    <div
+      className="text-card finding-card"
+      data-card-key={key}
+      role="group"
+      aria-label={`${label}${isSelected ? ", selected" : ""}`}
+      onKeyDown={(ev) =>
+        cardKeyDown(ev, { cardKey: key, list, onSelect: select })
+      }
+      style={{
+        fontSize: CONTENT_FONT_SIZE,
+        color: C.dim,
+        marginBottom: 6,
+        lineHeight: 1.5,
+        paddingLeft: 8,
+        borderLeft: `2px solid ${color}55`,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * @param {Object} props
+ * @param {string} props.title - "Tensions", "Orphans", "Possible support".
+ * @param {string} props.color
+ * @param {import('../../utils/coherence.js').CoherenceFinding[]} props.items
+ * @param {string} props.kind - Each line's name begins with it: "Tension".
+ */
+export function CoherenceGroup({ title, color, items, kind }) {
   if (!items.length) return null;
   return (
     <div style={{ marginBottom: 12 }}>
@@ -740,19 +940,15 @@ export function CoherenceGroup({ title, color, items }) {
         {title}
       </div>
       {items.map((item) => (
-        <div
-          key={item}
-          style={{
-            fontSize: CONTENT_FONT_SIZE,
-            color: C.dim,
-            marginBottom: 6,
-            lineHeight: 1.5,
-            paddingLeft: 8,
-            borderLeft: `2px solid ${color}55`,
-          }}
+        <FindingCard
+          key={item.text}
+          cardKey={`finding:${kind}:${item.text}`}
+          label={`${kind}: ${item.text}`}
+          color={color}
+          subject={item}
         >
-          {item}
-        </div>
+          {item.text}
+        </FindingCard>
       ))}
     </div>
   );

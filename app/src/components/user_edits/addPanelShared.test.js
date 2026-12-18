@@ -67,6 +67,16 @@ describe("checkRelation", () => {
       complaint: "Add two elements first",
     });
   });
+
+  // Two ends not yet picked are equal, and were complained about as a loop
+  // (audit U3). The empty picker says what is missing, as in the argument tab.
+  it("says nothing about an end not yet picked", () => {
+    expect(checkRelation({ from: "", to: "" }, 3)).toEqual({
+      valid: false,
+      complaint: null,
+    });
+    expect(checkRelation({ from: "J1", to: "" }, 3).complaint).toBeNull();
+  });
 });
 
 describe("checkPickedArgument", () => {

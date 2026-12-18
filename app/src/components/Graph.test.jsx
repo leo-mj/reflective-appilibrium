@@ -5,13 +5,22 @@
 // the hand-off between what the canvas lets you click and what the follow-up
 // modal is willing to accept.
 import { useState } from "react";
-import { vi, describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import {
+  vi,
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+} from "vitest";
 import { render, fireEvent, cleanup, act } from "@testing-library/react";
 
 import { Graph } from "./Graph.jsx";
 import { expandedCard, statementCard } from "../utils/statementCards.js";
 import { elementRadius, fitView } from "../utils/graphHelpers.js";
 import { setStatementViewOn } from "../utils/statementViewSetting.js";
+import { setCardDetails } from "./text_panel/cardDetails.js";
 import { C } from "../constants/colors.js";
 import {
   choose,
@@ -93,12 +102,15 @@ function Harness({
   hideNonEntailsRels = false,
   onEditRequest = () => {},
   onWithdrawRequest = () => {},
+  onRejectRequest = () => {},
   onReinstate = () => {},
   onCreateGroup = () => {},
   onToggleGroup = () => {},
   onUngroup = () => {},
   onEditGroupRequest = () => {},
   search = "",
+  onShowInText = null,
+  onReviseText = null,
 }) {
   const [selected, setSelected] = useState(null);
   const [selectedRel, setSelectedRel] = useState(null);
@@ -127,6 +139,7 @@ function Harness({
       onAddRelation={onAddRelation}
       onEditRequest={onEditRequest}
       onWithdrawRequest={onWithdrawRequest}
+      onRejectRequest={onRejectRequest}
       onReinstate={onReinstate}
       // Suppresses auto-fit, which would otherwise pan and zoom the view and
       // put the nodes somewhere other than their simulation coordinates.
@@ -138,6 +151,8 @@ function Harness({
       onUngroup={onUngroup}
       onEditGroupRequest={onEditGroupRequest}
       search={search}
+      onShowInText={onShowInText}
+      onReviseText={onReviseText}
     />
   );
 }
@@ -356,15 +371,9 @@ describe("ctrl+click relation building", () => {
     const [from, to] = modalValues(container);
     expect(from).toBe("J1");
     expect(to).toBe("J2");
-    expect(
-      rowsOf(openPicker("Relation type")).map(([label]) => label),
-    ).toEqual([
-      "Supports",
-      "Conflicts",
-      "Undermines",
-      "Entails",
-      "Precludes",
-    ]);
+    expect(rowsOf(openPicker("Relation type")).map(([label]) => label)).toEqual(
+      ["Supports", "Conflicts", "Undermines", "Entails", "Precludes"],
+    );
   });
 
   /** Ctrl+click J1 → P1, open the relation modal, optionally set a type, save. */
@@ -404,11 +413,18 @@ describe("ctrl+click relation building", () => {
 });
 
 describe("clicking a node pins its tooltip", () => {
-  // The pinned card portals to document.body, so queries go through the body.
+  // The pinned card is the text panel's own element card, portalled to
+  // document.body; nothing else in these tests draws one.
   const card = () =>
-    [...document.body.querySelectorAll("div")].find(
-      (d) => d.style.position === "fixed" && d.textContent.includes("Revise"),
+    document.body.querySelector('[data-card="element"]') ?? undefined;
+  /** The card's action buttons, by name: they are icons. */
+  const actions = () =>
+    // The card is a group itself; the actions are the group inside it.
+    [...card().querySelectorAll('[role="group"] [role="group"] button')].map(
+      (b) =>
+      b.getAttribute("aria-label"),
     );
+  afterEach(() => setCardDetails(true));
 
   /** Any fixed-position portal card, with or without actions. */
   const anyTooltip = () =>
@@ -438,9 +454,7 @@ describe("clicking a node pins its tooltip", () => {
     const pinned = card();
     expect(pinned).toBeDefined();
     expect(pinned.textContent).toContain("J1");
-    expect(
-      [...pinned.querySelectorAll("button")].map((b) => b.textContent),
-    ).toEqual(["Revise", "Withdraw"]);
+    expect(actions()).toEqual(["Revise", "Withhold", "Reject"]);
   });
 
   it("shows the statement for a node", () => {
@@ -449,12 +463,83 @@ describe("clicking a node pins its tooltip", () => {
     expect(card().textContent).toContain("J1.");
   });
 
-  it("offers reinstate instead for an element out of play", () => {
+  // The panel's click-to-reword, on the pinned card; the card stays open on
+  // the element it was rewording.
+  it("rewords the statement in place, and stays open", () => {
+    const onReviseText = vi.fn();
+    const { svg } = setup({ onReviseText });
+    clickNode(svg, "J1");
+    fireEvent.click(card().querySelector(".card-statement"));
+    const field = card().querySelector("textarea");
+    fireEvent.change(field, { target: { value: "J1, reworded." } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onReviseText).toHaveBeenCalledWith("J1", "J1, reworded.");
+    expect(card()).toBeDefined();
+  });
+
+  /** The fixed slot the pinned card stands in. */
+  const slot = () => card().closest('div[style*="position: fixed"]');
+  const grip = () => document.body.querySelector("[data-card-grip]");
+
+  it("is dragged by its grip, and keeps its place for the next node", () => {
+    const { svg } = setup();
+    clickNode(svg, "J1");
+    // jsdom lays nothing out: the card's box starts at the origin.
+    fireEvent.pointerDown(grip(), { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(grip(), { clientX: 110, clientY: 70, pointerId: 1 });
+    fireEvent.pointerUp(grip(), { pointerId: 1 });
+    expect(slot().style.left).toBe("100px");
+    expect(slot().style.top).toBe("60px");
+    // Let go and pin another: it opens where the last one was left.
+    clickNode(svg, "J1");
+    clickNode(svg, "P1");
+    expect(slot().style.left).toBe("100px");
+    expect(slot().style.top).toBe("60px");
+  });
+
+  it("moves by arrow keys, and goes back to its node on a double-click", () => {
+    const { svg } = setup();
+    clickNode(svg, "J1");
+    const before = slot().style.left;
+    fireEvent.keyDown(grip(), { key: "ArrowRight", shiftKey: true });
+    expect(slot().style.left).toBe("64px");
+    fireEvent.doubleClick(grip());
+    expect(slot().style.left).toBe(before);
+  });
+
+  it("offers a withheld element its two other states", () => {
     const { svg } = setup();
     clickNode(svg, "J2"); // withdrawn
-    expect(
-      [...card().querySelectorAll("button")].map((b) => b.textContent),
-    ).toEqual(["Revise", "Reinstate"]);
+    expect(actions()).toEqual(["Revise", "Accept", "Reject"]);
+  });
+
+  // Selecting an element shows the same thing wherever it is selected from:
+  // this is the text panel's card, selected.
+  it("shows what the selected text card shows, whatever the fold says", () => {
+    setCardDetails(false);
+    const covered = {
+      ...STATE,
+      relations: [
+        {
+          from: "J1",
+          to: "P1",
+          type: "supports",
+          explanation: "",
+          addedRound: 1,
+        },
+      ],
+      groups: [
+        { id: "G1", label: "Duties", members: ["P1"], collapsed: false },
+      ],
+    };
+    const { svg } = setup({ state: covered });
+    clickNode(svg, "P1");
+    const details = card().querySelector("[data-card-details]");
+    expect(details.style.display).toBe("block");
+    expect(details.textContent).toContain("Covers");
+    expect(details.textContent).toContain("J1");
+    expect(details.textContent).toContain("Duties");
+    expect(card().hasAttribute("data-selected")).toBe(true);
   });
 
   it("closes when the same node is clicked again", () => {
@@ -494,13 +579,51 @@ describe("clicking a node pins its tooltip", () => {
     const onWithdrawRequest = vi.fn();
     const { svg } = setup({ onWithdrawRequest });
     clickNode(svg, "J1");
-    fireEvent.click(
-      [...card().querySelectorAll("button")].find(
-        (b) => b.textContent === "Withdraw",
-      ),
-    );
+    fireEvent.click(card().querySelector('[aria-label="Withhold"]'));
     expect(onWithdrawRequest).toHaveBeenCalledWith("J1");
     expect(card()).toBeUndefined();
+  });
+
+  it("rejects from the pinned card too, and closes", () => {
+    const onRejectRequest = vi.fn();
+    const { svg } = setup({ onRejectRequest });
+    clickNode(svg, "J1");
+    fireEvent.click(card().querySelector('[aria-label="Reject"]'));
+    expect(onRejectRequest).toHaveBeenCalledWith("J1");
+    expect(card()).toBeUndefined();
+  });
+
+  // Analyze mode at wide widths: the text panel stands beside the graph and
+  // shows a selection's card at its head, so a click brings the panel out
+  // rather than pinning that card a second time over the canvas.
+  describe("where the text panel can stand beside the graph", () => {
+    it("shows the element there, and pins nothing", () => {
+      const onShowInText = vi.fn();
+      const { svg } = setup({ onShowInText });
+      clickNode(svg, "J1");
+      expect(onShowInText).toHaveBeenCalledTimes(1);
+      expect(card()).toBeUndefined();
+    });
+
+    it("still selects the node", () => {
+      const { svg } = setup({ onShowInText: () => {} });
+      clickNode(svg, "J1");
+      // Selection dims everything but J1 and its neighbours.
+      const opacityOf = (id) =>
+        [...svg.querySelectorAll("g[transform]")].find(
+          (g) => g.querySelector(":scope > text")?.textContent === id,
+        ).style.opacity;
+      expect(opacityOf("J1")).toBe("1");
+      expect(opacityOf("P1")).toBe("0.12");
+    });
+
+    it("does not open the panel for a click letting the node go", () => {
+      const onShowInText = vi.fn();
+      const { svg } = setup({ onShowInText });
+      clickNode(svg, "J1");
+      clickNode(svg, "J1");
+      expect(onShowInText).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
@@ -512,26 +635,68 @@ describe("groups", () => {
   const GROUP_STATE = {
     ...STATE,
     elements: [
-      { id: "J1", type: "judgment", status: "active", confidence: 1, text: "J1.", addedRound: 1 },
-      { id: "J2", type: "judgment", status: "active", confidence: 1, text: "J2.", addedRound: 1 },
-      { id: "P1", type: "principle", status: "active", confidence: 1, text: "P1.", addedRound: 1 },
+      {
+        id: "J1",
+        type: "judgment",
+        status: "active",
+        confidence: 1,
+        text: "J1.",
+        addedRound: 1,
+      },
+      {
+        id: "J2",
+        type: "judgment",
+        status: "active",
+        confidence: 1,
+        text: "J2.",
+        addedRound: 1,
+      },
+      {
+        id: "P1",
+        type: "principle",
+        status: "active",
+        confidence: 1,
+        text: "P1.",
+        addedRound: 1,
+      },
     ],
     relations: [
-      { from: "J1", to: "P1", type: "supports", explanation: "", addedRound: 1 },
-      { from: "J2", to: "P1", type: "supports", explanation: "", addedRound: 1 },
-      { from: "J1", to: "J2", type: "supports", explanation: "", addedRound: 1 },
+      {
+        from: "J1",
+        to: "P1",
+        type: "supports",
+        explanation: "",
+        addedRound: 1,
+      },
+      {
+        from: "J2",
+        to: "P1",
+        type: "supports",
+        explanation: "",
+        addedRound: 1,
+      },
+      {
+        from: "J1",
+        to: "J2",
+        type: "supports",
+        explanation: "",
+        addedRound: 1,
+      },
     ],
   };
   const withGroup = (collapsed) => ({
     ...GROUP_STATE,
-    groups: [
-      { id: "G1", label: "Duties", members: ["J1", "J2"], collapsed },
-    ],
+    groups: [{ id: "G1", label: "Duties", members: ["J1", "J2"], collapsed }],
   });
 
   /** A click at simulation coordinates, wherever they land. */
   const clickAt = (svg, x, y) => {
-    const common = { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse" };
+    const common = {
+      clientX: x,
+      clientY: y,
+      pointerId: 1,
+      pointerType: "mouse",
+    };
     fireEvent.pointerDown(svg, common);
     fireEvent.pointerUp(svg, common);
   };
@@ -632,7 +797,9 @@ describe("groups", () => {
     // Its members are ordinary nodes by then, so clicking one of those selects
     // the element; the box itself is the only handle the group has left.
     const { container, svg } = setup({ state: withGroup(false) });
-    expect(container.querySelector('[aria-label^="Collapse group"]')).toBeNull();
+    expect(
+      container.querySelector('[aria-label^="Collapse group"]'),
+    ).toBeNull();
 
     clickAt(svg, 200, 60); // inside the hull, clear of every node and edge
     expect(
@@ -645,9 +812,18 @@ describe("groups", () => {
       state: withGroup(true),
     });
     clickNode(svg, "P1", { ctrl: false });
-    fireEvent.pointerDown(svg, { clientX: 200, clientY: 100, pointerId: 1, pointerType: "mouse" });
+    fireEvent.pointerDown(svg, {
+      clientX: 200,
+      clientY: 100,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
     fireEvent.pointerUp(svg, {
-      clientX: 200, clientY: 100, pointerId: 1, pointerType: "mouse", ctrlKey: true,
+      clientX: 200,
+      clientY: 100,
+      pointerId: 1,
+      pointerType: "mouse",
+      ctrlKey: true,
     });
 
     expect(button(container, "Add relation")).toBeUndefined();
@@ -741,7 +917,11 @@ describe("groups", () => {
     // The chip floats above the shape, so culling on the chip's own anchor
     // took the handles away from any group near the top of the panel — and an
     // expanded one there had no way left to close itself.
-    const atTop = { J1: { x: 120, y: 10 }, J2: { x: 280, y: 10 }, P1: { x: 500, y: 260 } };
+    const atTop = {
+      J1: { x: 120, y: 10 },
+      J2: { x: 280, y: 10 },
+      P1: { x: 500, y: 260 },
+    };
     const { container, svg } = setup({
       state: withGroup(false),
       positions: atTop,
@@ -766,8 +946,12 @@ describe("groups", () => {
   it("offers to expand once collapsed", () => {
     const { container } = setup({ state: withGroup(true) });
     clickGroupNode(container);
-    expect(container.querySelector('[aria-label="Expand group Duties"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Collapse group Duties"]')).toBeNull();
+    expect(
+      container.querySelector('[aria-label="Expand group Duties"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Collapse group Duties"]'),
+    ).toBeNull();
   });
 });
 
@@ -787,7 +971,9 @@ describe("statement view", () => {
     container.querySelectorAll('[data-testid="statement-card"]');
   /** The wording on each card, without the id on its badge. */
   const wordings = (container) =>
-    [...cards(container)].map((c) => c.querySelector(":scope > text").textContent);
+    [...cards(container)].map(
+      (c) => c.querySelector(":scope > text").textContent,
+    );
   const toggle = (container) =>
     container.querySelector('[aria-label="Show element text"]');
 
@@ -839,18 +1025,26 @@ describe("statement view", () => {
     const state = {
       ...STATE,
       relations: [
-        { from: "J1", to: "P1", type: "supports", explanation: "", addedRound: 1 },
+        {
+          from: "J1",
+          to: "P1",
+          type: "supports",
+          explanation: "",
+          addedRound: 1,
+        },
       ],
     };
     const { container } = setup({ state });
     fireEvent.click(toggle(container));
     const drawn = [...container.querySelectorAll("svg g[transform] > *")];
     const edge = drawn.findIndex((n) => n.querySelector?.("path"));
-    const firstCard = drawn.findIndex(
-      (n) => n.querySelector?.('[data-testid="statement-card"]'),
+    const firstCard = drawn.findIndex((n) =>
+      n.querySelector?.('[data-testid="statement-card"]'),
     );
     // Backgrounds are the canvas's own rects, one per card, before the edge.
-    const backgrounds = drawn.slice(0, edge).filter((n) => n.tagName === "rect");
+    const backgrounds = drawn
+      .slice(0, edge)
+      .filter((n) => n.tagName === "rect");
     expect(edge).toBeGreaterThan(-1);
     expect(backgrounds).toHaveLength(4);
     expect(firstCard).toBeGreaterThan(edge);
@@ -943,7 +1137,9 @@ describe("statement view", () => {
       // outline with no fill is otherwise hit on its stroke alone.
       const { container } = setup({ state: longState });
       fireEvent.click(toggle(container));
-      const outline = cardsOf(container, "J1")[0].querySelector(":scope > rect");
+      const outline = cardsOf(container, "J1")[0].querySelector(
+        ":scope > rect",
+      );
       expect(outline.getAttribute("fill")).toBe("none");
       expect(outline.getAttribute("pointer-events")).toBe("all");
     });
@@ -969,20 +1165,19 @@ describe("statement view", () => {
       expect(border("J1")).toBe("2.5");
     });
 
-    it("pins details without the statement, which the card already shows", () => {
+    it("pins the same card a selection shows in the text panel", () => {
+      // It used to leave the statement out here, the canvas card already
+      // showing it; a selection now shows the one card wherever it is made.
       const { container, svg } = setup({ state: longState });
       fireEvent.click(toggle(container));
       const { x, y } = at(nodeOf(container, "P1"));
       clickAt(svg, x, y);
 
-      // The pinned box portals to document.body.
-      const pinned = [...document.body.querySelectorAll("div")].find(
-        (d) => d.style.position === "fixed" && d.textContent.includes("Revise"),
-      );
-      expect(pinned).toBeDefined();
-      expect(pinned.textContent).toContain("P1");
+      // The pinned card portals to document.body.
+      const pinned = document.body.querySelector('[data-card="element"]');
+      expect(pinned).not.toBeNull();
+      expect(pinned.textContent).toContain("P1.");
       expect(pinned.textContent).toContain("Confidence");
-      expect(pinned.textContent).not.toContain("P1.");
     });
 
     it("grows a tapped card, and ignores the mouse a browser emulates after a tap", () => {
@@ -990,7 +1185,12 @@ describe("statement view", () => {
       fireEvent.click(toggle(container));
       const { x, y } = at(nodeOf(container, "J1"));
       const { px, py, z } = view(svg);
-      const touch = { clientX: x * z + px, clientY: y * z + py, pointerId: 2, pointerType: "touch" };
+      const touch = {
+        clientX: x * z + px,
+        clientY: y * z + py,
+        pointerId: 2,
+        pointerType: "touch",
+      };
       fireEvent.pointerDown(svg, touch);
       fireEvent.pointerUp(svg, touch);
       expect(grownOf(container)).not.toBeNull();
@@ -1022,7 +1222,9 @@ describe("statement view", () => {
         return {
           node: nodeOf(container, id).style.opacity,
           badge: card.querySelector(":scope > g").getAttribute("opacity"),
-          outline: card.querySelector(":scope > rect").getAttribute("stroke-opacity"),
+          outline: card
+            .querySelector(":scope > rect")
+            .getAttribute("stroke-opacity"),
           wording: card.querySelector(":scope > text").getAttribute("fill"),
         };
       };
@@ -1032,7 +1234,11 @@ describe("statement view", () => {
         outline: "0.25",
         wording: C.dim,
       });
-      expect(parts("P2")).toMatchObject({ node: "1", badge: "0.35", wording: C.dim });
+      expect(parts("P2")).toMatchObject({
+        node: "1",
+        badge: "0.35",
+        wording: C.dim,
+      });
       expect(parts("J1")).toMatchObject({ badge: "1", wording: C.text });
     });
 
@@ -1091,8 +1297,12 @@ describe("statement view", () => {
     };
     /** J1's drawn x, off its node's transform. */
     const j1X = (container) => {
-      const g = [...container.querySelectorAll("g[transform^='translate(']")].find(
-        (n) => n.textContent.startsWith("J1") && !n.getAttribute("transform").includes("scale"),
+      const g = [
+        ...container.querySelectorAll("g[transform^='translate(']"),
+      ].find(
+        (n) =>
+          n.textContent.startsWith("J1") &&
+          !n.getAttribute("transform").includes("scale"),
       );
       return +g.getAttribute("transform").match(/translate\(([^,]+),/)[1];
     };
@@ -1171,7 +1381,8 @@ describe("statement view", () => {
     /** Presses a zoom button until the zoom passes `limit`. */
     const zoomUntil = (container, svg, label, passed) => {
       const button = container.querySelector(`[aria-label="${label}"]`);
-      for (let i = 0; i < 40 && !passed(zoomOf(svg)); i++) fireEvent.click(button);
+      for (let i = 0; i < 40 && !passed(zoomOf(svg)); i++)
+        fireEvent.click(button);
     };
     const j1Card = (container) =>
       [...cards(container)].find((c) => c.textContent.startsWith("J1"));
@@ -1246,7 +1457,12 @@ describe("an edge's explanation", () => {
   // x 100 and 500, so the edge between them passes through (200, 100) — clear
   // of J2, which stands on it at 300.
   const move = (svg, x, y, pointerType = "mouse") =>
-    fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerId: 1, pointerType });
+    fireEvent.pointerMove(svg, {
+      clientX: x,
+      clientY: y,
+      pointerId: 1,
+      pointerType,
+    });
 
   it("shows the relation's type and explanation while the pointer is on it", () => {
     const { container, svg } = setup({ state: EXPLAINED });
@@ -1268,7 +1484,13 @@ describe("an edge's explanation", () => {
   it("names the type alone when no explanation was given", () => {
     const { container, svg } = setup({
       state: withRelations([
-        { from: "J1", to: "P1", type: "conflicts", explanation: "", addedRound: 1 },
+        {
+          from: "J1",
+          to: "P1",
+          type: "conflicts",
+          explanation: "",
+          addedRound: 1,
+        },
       ]),
     });
     move(svg, 200, 100);
@@ -1327,17 +1549,29 @@ describe("the text panel's search, on the graph", () => {
   const RELATED = {
     ...STATE,
     relations: [
-      { from: "J1", to: "P1", type: "supports", explanation: "", addedRound: 1 },
-      { from: "P1", to: "P2", type: "conflicts", explanation: "", addedRound: 1 },
+      {
+        from: "J1",
+        to: "P1",
+        type: "supports",
+        explanation: "",
+        addedRound: 1,
+      },
+      {
+        from: "P1",
+        to: "P2",
+        type: "conflicts",
+        explanation: "",
+        addedRound: 1,
+      },
     ],
   };
   const nodeOpacity = (svg, id) =>
-    [...svg.querySelectorAll("g[transform^='translate(']")]
-      .find((g) => g.querySelector(":scope > text")?.textContent === id)
-      .style.opacity;
+    [...svg.querySelectorAll("g[transform^='translate(']")].find(
+      (g) => g.querySelector(":scope > text")?.textContent === id,
+    ).style.opacity;
   const edgeOpacities = (svg) =>
-    [...svg.querySelectorAll("path[stroke-dasharray]")].map(
-      (p) => p.parentElement.getAttribute("opacity"),
+    [...svg.querySelectorAll("path[stroke-dasharray]")].map((p) =>
+      p.parentElement.getAttribute("opacity"),
     );
 
   it("fades what it did not find, as a selection does", () => {
@@ -1401,12 +1635,15 @@ describe("the text panel's search, on the graph", () => {
       },
       search: "BIND",
     });
-    fireEvent.click(container.querySelector('[aria-label="Show element text"]'));
-    const marks = [...container.querySelectorAll('[data-testid="search-mark"]')];
+    fireEvent.click(
+      container.querySelector('[aria-label="Show element text"]'),
+    );
+    const marks = [
+      ...container.querySelectorAll('[data-testid="search-mark"]'),
+    ];
     expect(marks.map((m) => m.textContent)).toEqual(["bind"]);
   });
 });
-
 
 // ─── The view: following the selection, fit, double-click ────────────────────
 
@@ -1431,7 +1668,11 @@ describe("the view follows the selection", () => {
     addedRound: 1,
   });
   // X1 is far off the right of a 700 × 400 canvas; E1 half off its left edge.
-  const FAR = { J1: { x: 100, y: 100 }, X1: { x: 2000, y: 100 }, E1: { x: 10, y: 200 } };
+  const FAR = {
+    J1: { x: 100, y: 100 },
+    X1: { x: 2000, y: 100 },
+    E1: { x: 10, y: 200 },
+  };
   const REL = {
     from: "J1",
     to: "X1",
@@ -1495,12 +1736,14 @@ describe("the view follows the selection", () => {
   };
   const press = (container, label) =>
     fireEvent.click(
-      [...container.querySelectorAll("button")].find((b) => b.textContent === label),
+      [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === label,
+      ),
     );
   const nodeOpacity = (svg, id) =>
-    [...svg.querySelectorAll("g[transform^='translate(']")]
-      .find((g) => g.querySelector(":scope > text")?.textContent === id)
-      .style.opacity;
+    [...svg.querySelectorAll("g[transform^='translate(']")].find(
+      (g) => g.querySelector(":scope > text")?.textContent === id,
+    ).style.opacity;
 
   // The clear area of a 700 × 400 canvas: 24px in from each edge, and 120px
   // from the right, where the add and zoom buttons stand.
@@ -1532,8 +1775,18 @@ describe("the view follows the selection", () => {
   it("leaves the view alone for an element already in it", () => {
     const { container } = render(<Follow />);
     const svg = container.querySelector("svg");
-    fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, pointerId: 1, pointerType: "mouse" });
-    fireEvent.pointerUp(svg, { clientX: 100, clientY: 100, pointerId: 1, pointerType: "mouse" });
+    fireEvent.pointerDown(svg, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerUp(svg, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+      pointerType: "mouse",
+    });
     expect(view(container)).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 
@@ -1555,9 +1808,15 @@ describe("the view follows the selection", () => {
   });
 
   it("fits the whole graph from the button, or a double-click on the background", () => {
-    const expected = fitView(FAR, null, { w: 700, h: 400 }, { padding: 96, maxZoom: 1 });
+    const expected = fitView(
+      FAR,
+      null,
+      { w: 700, h: 400 },
+      { padding: 96, maxZoom: 1 },
+    );
     for (const act of [
-      (c) => fireEvent.click(c.querySelector('[aria-label="Fit graph to view"]')),
+      (c) =>
+        fireEvent.click(c.querySelector('[aria-label="Fit graph to view"]')),
       (c) =>
         fireEvent.doubleClick(c.querySelector("svg"), {
           clientX: 400,

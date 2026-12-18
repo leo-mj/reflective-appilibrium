@@ -82,6 +82,27 @@ describe("buildArgdown", () => {
     expect(ad).not.toContain("J2");
   });
 
+  // Its other links kept, the argument came out as "J1 entails P1" (audit L8).
+  it("leaves out a whole argument one of whose premises is possible", () => {
+    const ad = buildArgdown(
+      makeState({
+        elements: [
+          el("J1", "judgment", "Held"),
+          el("J2", "judgment", "Offered only", { status: "possible" }),
+          el("J3", "judgment", "Also held"),
+          el("P1", "principle", "Concluded"),
+        ],
+        relations: [
+          { from: "J1", to: "P1", type: "jointly_entails", argumentId: "a" },
+          { from: "J2", to: "P1", type: "jointly_entails", argumentId: "a" },
+          { from: "J3", to: "P1", type: "entails", argumentId: "b" },
+        ],
+      }),
+    );
+    expect(ad).not.toMatch(/\(1\) \[J1\]\n----/);
+    expect(ad).toMatch(/\(1\) \[J3\]\n----\n\(2\) \[P1\]/);
+  });
+
   it("maps dialectical relations onto Argdown's statement relations", () => {
     const ad = buildArgdown(
       makeState({

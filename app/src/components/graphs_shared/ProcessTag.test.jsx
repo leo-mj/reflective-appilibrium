@@ -21,7 +21,12 @@ const element = {
 const node = (props) =>
   render(
     <svg>
-      <GraphNode element={element} position={{ x: 0, y: 0 }} opacity={1} {...props} />
+      <GraphNode
+        element={element}
+        position={{ x: 0, y: 0 }}
+        opacity={1}
+        {...props}
+      />
     </svg>,
   );
 
@@ -47,10 +52,9 @@ describe("process key in the legend", () => {
         ]}
       />,
     );
-    expect(screen.getAllByTestId("legend-process").map((e) => e.textContent)).toEqual([
-      "ALying",
-      "BPromises",
-    ]);
+    expect(
+      screen.getAllByTestId("legend-process").map((e) => e.textContent),
+    ).toEqual(["ALying", "BPromises"]);
   });
 
   it("is absent before a merge", () => {

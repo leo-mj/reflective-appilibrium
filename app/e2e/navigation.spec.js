@@ -13,7 +13,8 @@ test.describe("Analyze tabs", () => {
       await park(page);
 
       // Every tab keeps the header and leaves a populated right-hand panel.
-      await expect(page.locator("h1")).toContainText("Reflective Equilibrium");
+      // The heading is the process's question, with its round and step.
+      await expect(page.locator("h1")).toContainText(/Round \d+ · Step \d+/);
       const length = await page.evaluate(() => document.body.innerText.length);
       expect(length).toBeGreaterThan(200);
     });
@@ -69,8 +70,9 @@ test.describe("Filtering and search", () => {
     // No "Relations": the app opens showing arguments only, which titles the
     // single relations section "Arguments" and takes its pill with it. The
     // element types keep their letters; the rest are named, a letter alone
-    // having said nothing about what "A", "G", "C" and "L" held.
-    expect(labels).toEqual(["J", "P", "T", "Arguments", "Groups", "Coherence", "Log"]);
+    // having said nothing about what "A", "G", "C" and "L" held — "Args" cut
+    // short to fit the bar.
+    expect(labels).toEqual(["J", "P", "T", "Args", "Groups", "Coherence", "Log"]);
   });
 
   test("reads the clusters out under the coherence heading", async ({ page }) => {
@@ -82,7 +84,7 @@ test.describe("Filtering and search", () => {
     await expect(panel).toContainText("Cluster 1");
   });
 
-  for (const chip of ["P", "T", "Arguments", "Coherence", "Log"]) {
+  for (const chip of ["P", "T", "Args", "Coherence", "Log"]) {
     test(`the ${chip} chip opens its section`, async ({ page }) => {
       const button = page.locator("button").filter({ hasText: new RegExp(`^${chip} \\(\\d+\\)$`) });
       await expect(button).toBeVisible();

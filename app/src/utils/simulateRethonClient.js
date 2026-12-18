@@ -97,6 +97,9 @@ export async function simulateRethonStep(state, local, evolution = null, weights
  * @param {Object|null} [weights=null]
  * @returns {Promise<{z, account, systematicity, faithfulness}|null>}
  */
+/** The fewest elements `quick_score` scores (`compute_quick_score`). */
+const QUICK_SCORE_MIN_ELEMENTS = 3;
+
 /**
  * Compute account and systematicity for an element set analytically.
  *
@@ -113,7 +116,9 @@ export async function simulateRethonStep(state, local, evolution = null, weights
  * @returns {Promise<{account: number, systematicity: number, theory: string[]}|null>}
  */
 export async function quickScore(elements, relations, weights = null) {
-  if (!BACKEND_ENABLED) return null;
+  // Under three elements the server scores nothing and answers with nulls, and
+  // an empty list — every new process — it refuses outright (422).
+  if (!BACKEND_ENABLED || elements.length < QUICK_SCORE_MIN_ELEMENTS) return null;
   try {
     const res = await fetchBackend(`${BACKEND_URL}/api/simulate_rethon/quick_score`, {
       method: "POST",

@@ -164,8 +164,10 @@ describe("the sample process", async () => {
 
   it("logs in the app's own words", () => {
     const at = (step) => SAMPLE_STATE.log.find((l) => l.round === step);
-    expect(at(1).findings).toBe("J1 was added by the user.");
-    expect(at(23).changes).toBe("J6: status → withdrawn");
+    expect(at(1).changes).toBe("J1 added");
+    // Findings are for what the change does not say, which no edit has.
+    expect(SAMPLE_STATE.log.every((l) => l.findings === "")).toBe(true);
+    expect(at(23).changes).toBe("J6 withdrawn");
     expect(at(31).changes).toBe("P2, P3 → J5 (jointly_entails) added");
     // An edit says whose wording changed, not only how.
     expect(at(45).changes).toMatch(/^J4 — text: /);

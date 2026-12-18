@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeCoherence } from "./coherence.js";
+import { coherenceFindings, computeCoherence } from "./coherence.js";
 
 const el = (id, overrides = {}) => ({
   id,
@@ -78,11 +78,41 @@ describe("tensions", () => {
 // ─── What counts as held ──────────────────────────────────────────────────────
 
 describe("elements no longer held", () => {
+  // P1 and J1 jointly preclude J2, so P1's own link read alone said P1
+  // precludes J2 once J1 was given up: a tension nobody had drawn (audit L9).
   it.each(["withdrawn", "rejected", "possible"])(
-    "drops a tension with a %s element",
+    "drops a joint preclusion one of whose premises is %s",
+    (status) => {
+      const { tensions } = computeCoherence(
+        [el("P1"), el("J1", { status }), el("J2")],
+        [
+          rel("P1", "J2", "jointly_precludes", { argumentId: "a" }),
+          rel("J1", "J2", "jointly_precludes", { argumentId: "a" }),
+        ],
+      );
+      expect(tensions).toEqual([]);
+    },
+  );
+
+  it("keeps a joint preclusion whose premises are all held", () => {
+    const { tensions } = computeCoherence(
+      [el("P1"), el("J1"), el("J2")],
+      [
+        rel("P1", "J2", "jointly_precludes", { argumentId: "a" }),
+        rel("J1", "J2", "jointly_precludes", { argumentId: "a" }),
+      ],
+    );
+    expect(tensions).toEqual([
+      "P1 jointly precludes J2",
+      "J1 jointly precludes J2",
+    ]);
+  });
+
+  it.each(["withdrawn", "rejected", "possible"])(
+    "drops a conflict with a %s element",
     (status) => {
       // A conflict with a commitment you have given up is not a tension you
-      // still have.
+      // still have; with one you reject, it speaks for what you hold.
       const { tensions } = computeCoherence(
         [el("J1"), el("P1", { status })],
         [rel("J1", "P1", "conflicts")],
@@ -137,6 +167,112 @@ describe("elements no longer held", () => {
       ],
     );
     expect(tensions).toEqual(["J1 conflicts P1"]);
+  });
+});
+
+// ─── A rejected element is held false ─────────────────────────────────────────
+
+// As rethon reads it: rejecting R is holding not-R. So what speaks for R from
+// a held element pulls against the position, and what speaks against R, or
+// comes from R, does not.
+describe("a rejected element, read as its negation", () => {
+  const rejected = (id) => el(id, { status: "rejected" });
+
+  it.each(["entails", "supports"])(
+    "reports a held element that %s a rejected one",
+    (type) => {
+      const { tensions } = computeCoherence(
+        [el("P1"), rejected("J1")],
+        [rel("P1", "J1", type)],
+      );
+      expect(tensions).toEqual([`P1 ${type} J1 (rejected)`]);
+    },
+  );
+
+  it.each(["conflicts", "undermines", "precludes", "jointly_precludes"])(
+    "finds no tension where a held element %s a rejected one",
+    (type) => {
+      // It speaks for the negation, which is what is held.
+      const { tensions } = computeCoherence(
+        [el("P1"), rejected("J1")],
+        [rel("P1", "J1", type)],
+      );
+      expect(tensions).toEqual([]);
+    },
+  );
+
+  it.each(["entails", "supports", "conflicts", "precludes"])(
+    "finds nothing in a rejected element's own %s",
+    (type) => {
+      // Not-R implies none of what R does.
+      const { tensions, possibleSupport } = computeCoherence(
+        [rejected("J1"), el("P1")],
+        [rel("J1", "P1", type)],
+      );
+      expect(tensions).toEqual([]);
+      expect(possibleSupport).toEqual([]);
+    },
+  );
+
+  it("reports a joint argument for it whose premises are all held", () => {
+    const joint = (from) =>
+      rel(from, "J1", "jointly_entails", { argumentId: "arg-1" });
+    const { tensions } = computeCoherence(
+      [el("P1"), el("T1"), rejected("J1")],
+      [joint("P1"), joint("T1")],
+    );
+    expect(tensions).toEqual([
+      "P1 jointly entails J1 (rejected)",
+      "T1 jointly entails J1 (rejected)",
+    ]);
+  });
+
+  it("does not report a joint argument with a premise not held", () => {
+    // P1 alone does not entail J1, so denying J1 is consistent with it.
+    const joint = (from) =>
+      rel(from, "J1", "jointly_entails", { argumentId: "arg-1" });
+    for (const status of ["withdrawn", "rejected"]) {
+      const { tensions } = computeCoherence(
+        [el("P1"), el("T1", { status }), rejected("J1")],
+        [joint("P1"), joint("T1")],
+      );
+      expect(tensions).toEqual([]);
+    }
+  });
+
+  it("ignores a withdrawn argument against it", () => {
+    const { tensions } = computeCoherence(
+      [el("P1"), rejected("J1")],
+      [rel("P1", "J1", "entails", { status: "withdrawn" })],
+    );
+    expect(tensions).toEqual([]);
+  });
+
+  it("finds nothing between two rejected elements", () => {
+    const { tensions } = computeCoherence(
+      [rejected("P1"), rejected("J1")],
+      [rel("P1", "J1", "entails")],
+    );
+    expect(tensions).toEqual([]);
+  });
+
+  it("follows arguments-only mode", () => {
+    const elements = [el("P1"), rejected("J1")];
+    const relations = [rel("P1", "J1", "supports")];
+    const argsOnly = { showRelations: false };
+    expect(computeCoherence(elements, relations, argsOnly).tensions).toEqual(
+      [],
+    );
+  });
+
+  it("connects what speaks to it, not what it speaks to", () => {
+    // P1 bears on what is held, not-J1; J1's own support for T1 says nothing
+    // about T1 once J1 is denied.
+    const { orphans } = computeCoherence(
+      [el("P1"), rejected("J1"), el("T1")],
+      [rel("P1", "J1", "conflicts"), rel("J1", "T1", "supports")],
+    );
+    expect(orphans).toEqual(["T1 — not related to anything else"]);
   });
 });
 
@@ -264,9 +400,9 @@ describe("arguments-only mode", () => {
 
 // ─── Possible support ─────────────────────────────────────────────────────────
 
-// The one place a set-aside element is worth naming: something you withdrew may
-// still support, or be supported by, what you now hold — a reason to look at it
-// again rather than a defect to fix.
+// The one place a withheld element is worth naming: something you hold neither
+// way may still support, or be supported by, what you now hold — a reason to
+// look at it again rather than a defect to fix.
 describe("possible support", () => {
   const withdrawn = (id) => el(id, { status: "withdrawn" });
   const rejected = (id) => el(id, { status: "rejected" });
@@ -287,12 +423,14 @@ describe("possible support", () => {
     expect(possibleSupport).toEqual(["J1 (withdrawn) supports P1"]);
   });
 
-  it("marks a rejected element as rejected", () => {
-    const { possibleSupport } = computeCoherence(
+  it("lists support for a rejected element as a tension instead", () => {
+    // Rejected is held false: support for it pulls against the position.
+    const { possibleSupport, tensions } = computeCoherence(
       [el("J1"), rejected("P1")],
       [rel("J1", "P1", "supports")],
     );
-    expect(possibleSupport).toEqual(["J1 supports P1 (rejected)"]);
+    expect(possibleSupport).toEqual([]);
+    expect(tensions).toEqual(["J1 supports P1 (rejected)"]);
   });
 
   it.each(["entails", "jointly_entails"])("counts %s", (type) => {
@@ -418,5 +556,35 @@ describe("degenerate inputs", () => {
     );
     expect(tensions).toEqual([]);
     expect(orphans).toEqual(["J1 — not related to anything else"]);
+  });
+});
+
+// ─── What each line is about ──────────────────────────────────────────────────
+
+// The text panel selects a finding's subject from the keyboard, so each line
+// carries it: the relation as held, which selection compares by identity.
+describe("coherenceFindings", () => {
+  it("carries each line's relation or element beside its text", () => {
+    const conflict = rel("J1", "P1", "conflicts");
+    const support = rel("J2", "P1", "supports");
+    const { tensions, orphans, possibleSupport } = coherenceFindings(
+      [el("J1"), el("P1"), el("J2", { status: "withdrawn" }), el("J3")],
+      [conflict, support],
+    );
+    expect(tensions).toEqual([{ text: "J1 conflicts P1", relation: conflict }]);
+    expect(tensions[0].relation).toBe(conflict);
+    expect(orphans).toEqual([
+      { text: "J3 — not related to anything else", element: "J3" },
+    ]);
+    expect(possibleSupport[0].relation).toBe(support);
+  });
+
+  it("is computeCoherence's lines, word for word", () => {
+    const elements = [el("J1"), el("P1"), el("J3")];
+    const relations = [rel("J1", "P1", "conflicts")];
+    const findings = coherenceFindings(elements, relations);
+    const texts = computeCoherence(elements, relations);
+    for (const kind of ["tensions", "orphans", "possibleSupport"])
+      expect(findings[kind].map((f) => f.text)).toEqual(texts[kind]);
   });
 });

@@ -91,12 +91,46 @@ def test_judgments_prompt_shows_rejected_elements():
     assert "rejected" in prompt.lower()
 
 
+def test_judgments_prompt_allows_a_rejected_judgment_back_with_a_reason():
+    # A rejected judgment is held false. Offered again where the user's own
+    # elements speak for it, it exposes an inconsistency in their position, so
+    # the prompt must not rule it out — only a repeat with no reason.
+    prompt = build_judgments_prompt("t", [el("J2", status="rejected")], [])
+    guidelines = prompt.split("Guidelines:")[1]
+    assert "A rejected judgment may be offered again" in guidelines
+    assert "give a reason to hold it" in guidelines
+    assert "already present or withdrawn" in guidelines
+    assert "present, withdrawn, or rejected" not in guidelines
+
+
 def test_judgments_prompt_marks_empty_log_section():
-    # A non-empty log whose entries all lack findings must still render "(none)":
+    # A non-empty log whose entries all say nothing must still render "(none)":
     # the fallback has to test the joined text, not the source list.
     prompt = build_judgments_prompt("t", [el()], [RELogEntry(round=1, findings="")])
     section = prompt.split("Recent notes, by step:")[1].split("Task:")[0]
     assert "(none)" in section
+
+
+def test_judgments_prompt_reads_each_entry_by_its_change():
+    # An ordinary edit writes its change and no findings; read by findings
+    # alone, every such step vanished from the prompt.
+    log = [
+        RELogEntry(round=1, decision="Added", changes="J1 added"),
+        RELogEntry(
+            round=2,
+            decision="Applied rethon equilibrium",
+            changes="Rethon equilibrium applied: J1 withdrawn",
+            findings="Simulation run: depth 2.",
+        ),
+    ]
+    prompt = build_judgments_prompt("t", [el()], log)
+    section = prompt.split("Recent notes, by step:")[1].split("Task:")[0]
+    assert "Step 1: J1 added" in section
+    assert (
+        "Step 2: Rethon equilibrium applied: J1 withdrawn — Simulation run: depth 2."
+        in section
+    )
+    assert "Applied rethon equilibrium" not in section
 
 
 def test_judgments_prompt_does_not_ask_for_confidence():

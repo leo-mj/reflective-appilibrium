@@ -50,6 +50,18 @@ A single pair can have multiple relations (e.g. P supports J in one respect but 
 When in doubt whether a relation exists, include it — the user can reject it. Missing connections degrade coherence evaluation."""
 
 
+def log_entry_text(entry: RELogEntry) -> str:
+    """A log entry as the app shows it: its line, then what the line does not say.
+
+    ``changes`` is the step, and every entry has one; ``findings`` holds only
+    what it cannot say (an import's omissions, a merge's fusions, a simulation
+    run) and is empty for an ordinary edit. Entries from before that restate
+    their change in ``findings`` too, which costs a few words and loses
+    nothing; ``decision`` names the kind of entry and adds nothing to either.
+    """
+    return " — ".join(part for part in (entry.changes, entry.findings) if part)
+
+
 def build_relations_prompt(
     topic: str,
     elements: list[REElement],
@@ -204,9 +216,12 @@ def build_judgments_prompt(
 
     Active, withdrawn, and rejected elements are listed separately so the model
     can target genuine gaps rather than re-eliciting already-recorded positions.
-    Rejected elements matter most here: they are suggestions the user has
-    explicitly declined, and omitting them from the prompt makes the model
-    offer them again.
+    A rejected element is one the user holds false — its negation, as rethon
+    reads it — and a withdrawn one is held neither way: given up, or a
+    suggestion the user withheld judgment on. Omitting either makes the model
+    offer them again. A rejected judgment may still be offered where the
+    user's active elements speak for it: holding it false while holding what
+    supports it is an inconsistency the user would want shown.
     Only the five most recent log entries are included to stay within token limits.
     """
     active = [e for e in elements if e.status not in {"withdrawn", "rejected"}]
@@ -214,8 +229,8 @@ def build_judgments_prompt(
     rejected = [e for e in elements if e.status == "rejected"]
 
     # Each fallback tests the *rendered* text, not the source list: a non-empty
-    # list whose entries are all filtered out (e.g. log entries with no
-    # findings) would otherwise render as a blank section with no marker.
+    # list whose entries are all filtered out (e.g. log entries with nothing
+    # written) would otherwise render as a blank section with no marker.
     active_lines = (
         "\n".join(f"  {e.id} [{e.type}]: {e.text}" for e in active) or "  (none)"
     )
@@ -223,9 +238,9 @@ def build_judgments_prompt(
     rejected_lines = "\n".join(f"  {e.id}: {e.text}" for e in rejected) or "  (none)"
     log_lines = (
         "\n".join(
-            f"  Step {entry.round}: {entry.findings}"
+            f"  Step {entry.round}: {text}"
             for entry in log[-5:]
-            if entry.findings
+            if (text := log_entry_text(entry))
         )
         or "  (none)"
     )
@@ -239,10 +254,11 @@ Topic: "{topic}"
 Current elements (active):
 {fence(active_lines)}
 
-Previously withdrawn elements (the user held these, then gave them up):
+Withdrawn elements (the user holds these neither true nor false: given up, \
+or offered and left undecided):
 {fence(withdrawn_lines)}
 
-Previously rejected suggestions (the user was offered these and declined them):
+Rejected elements (the user holds these false):
 {fence(rejected_lines)}
 
 Recent notes, by step:
@@ -254,14 +270,18 @@ recorded.
 
 For each question, provide 2–4 possible positions that together cover the main \
 stances a person might hold in response to that question (jointly exhaustive \
-alternatives). The user will accept the positions they agree with and reject the rest.
+alternatives). The user will accept, reject or leave undecided each position.
 
 Guidelines:
 - Target gaps: aspects of the topic the existing judgments do not yet address.
 - Vary the angle: use cases from different ethical traditions, edge cases, \
 near-miss scenarios, or analogies from other domains.
-- Do not re-elicit judgments already present, withdrawn, or rejected. A rejected \
-suggestion has been considered and declined; do not offer it again, in any rephrasing.
+- Do not re-elicit judgments already present or withdrawn, in any rephrasing, \
+nor the negation of a rejected one, which the user already holds.
+- A rejected judgment may be offered again, in its own words, where the user's \
+active elements give a reason to hold it: that exposes a tension in their \
+position, which is worth their seeing. Frame the question so that the reason is \
+visible. Do not offer one again without such a reason.
 - Keep questions concise (1–2 sentences) and concrete.
 - Each position should be a stand-alone moral verdict (not a rephrasing of the question).
 - Positions within one question should be mutually exclusive — a user should be \
@@ -506,8 +526,8 @@ If no well-supported theory is relevant to this position, return \
 #
 # The review prompt is the only one that reads the *shape* of the process rather
 # than its current contents.  ``state.log`` alone cannot carry that: entries the
-# app writes are one line each ("J4 added"), and ``makeLogEntry`` hardcodes an
-# empty ``options``.  What actually records the trajectory is the state's own
+# app writes are one line each ("J4 added"), and ``makeLogEntry`` writes
+# no ``options``.  What actually records the trajectory is the state's own
 # history — ``added_round`` plus the ``history`` event list on every element and
 # relation, with ``previous_text`` preserving the wording each revision replaced.
 #
@@ -646,10 +666,7 @@ def _timeline_block(state: REState) -> str:
         changes = "; ".join(by_round.get(round_, [])) or "no changes recorded"
         lines.append(f"    Step {round_}: {changes}")
         for entry in log_by_round.get(round_, []):
-            notes = " / ".join(
-                part for part in (entry.findings, entry.decision, entry.changes) if part
-            )
-            if notes:
+            if notes := log_entry_text(entry):
                 lines.append(f"      note: {notes}")
     return "\n".join(lines) or "  (none)"
 
@@ -805,7 +822,9 @@ def build_conversation_system(state: REState, suggestion: dict[str, Any]) -> str
     )
     log_text = (
         "\n".join(
-            f"  Step {e.round}: {e.findings}" for e in state.log[-5:] if e.findings
+            f"  Step {e.round}: {text}"
+            for e in state.log[-5:]
+            if (text := log_entry_text(e))
         )
         or "  (none)"
     )

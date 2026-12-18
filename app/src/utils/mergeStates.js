@@ -26,7 +26,10 @@
 
 import { groupsOf, nextGroupId } from "./groupUtils.js";
 import {
+  ARGUMENT_RELATION_TYPES,
+  argumentRelationType,
   historyOf,
+  isSupersededAt,
   makeLogEntry,
   nextElementId,
   reviewsOf,
@@ -156,9 +159,40 @@ export function byArgument(relations) {
   return out;
 }
 
-/** What makes two arguments the same argument: type, premise set, conclusion. */
-export const argumentSignature = (rels) =>
-  `${rels[0].type}|${[...new Set(rels.map((r) => r.from))].sort().join(",")}|${rels[0].to}`;
+/**
+ * One argument's links once two of its premises have become one element: one
+ * link a premise, the argument retyped for how many are left — a joint
+ * argument down to one premise is `entails` or `precludes`. Both merges fuse
+ * elements, the process merge by wording and `mergeElementPair` by choice.
+ *
+ * @param {string}       key   - Its `byArgument` key; `solo-…` is no argument.
+ * @param {RERelation[]} links - Its links, already re-pointed.
+ * @returns {RERelation[]}
+ */
+export function collapsePremises(key, links) {
+  const premises = links.filter(
+    (r, i) => links.findIndex((s) => s.from === r.from) === i,
+  );
+  const isArgument =
+    !key.startsWith("solo-") && ARGUMENT_RELATION_TYPES.has(premises[0].type);
+  if (!isArgument) return premises;
+  const negated = premises[0].type.includes("precludes");
+  const type = argumentRelationType(premises.length, negated);
+  return premises.map((r) => ({ ...r, type }));
+}
+
+/**
+ * What makes two arguments the same argument: type, premise set, conclusion.
+ * A relation that is no argument is the same one only with the same
+ * explanation too: one statement can support another in more than one way,
+ * and the explanation is what tells them apart.
+ */
+export const argumentSignature = (rels) => {
+  const base = `${rels[0].type}|${[...new Set(rels.map((r) => r.from))].sort().join(",")}|${rels[0].to}`;
+  return rels.length === 1 && !rels[0].argumentId
+    ? `${base}|${(rels[0].explanation ?? "").trim()}`
+    : base;
+};
 
 /**
  * Merges `incoming` into `current` as one new round, with a log entry recording
@@ -265,6 +299,11 @@ function mergeWithReport(current, incoming, { label } = {}) {
   }
 
   // ── Relations ──────────────────────────────────────────────────────────────
+  // Not the links a revision replaced: a superseded link is the incoming
+  // process's record, not its position, and its record is not replayed here.
+  const incomingRelations = incoming.relations.filter(
+    (r) => !isSupersededAt(r, incoming.round),
+  );
   const seen = new Set(
     [...byArgument(current.relations).values()].map(argumentSignature),
   );
@@ -272,20 +311,27 @@ function mergeWithReport(current, incoming, { label } = {}) {
   let dropped = 0;
   let argCount = 0;
 
-  for (const [key, rels] of byArgument(incoming.relations)) {
-    const mapped = rels
+  for (const [key, rels] of byArgument(incomingRelations)) {
+    const reached = rels
       .filter((r) => idMap.has(r.from) && idMap.has(r.to))
       .map((r) => ({ ...r, from: idMap.get(r.from), to: idMap.get(r.to) }));
-    const signature = mapped.length ? argumentSignature(mapped) : null;
     if (
-      mapped.length !== rels.length ||
-      mapped.some((r) => r.from === r.to) ||
-      seen.has(signature)
+      !reached.length ||
+      reached.length !== rels.length ||
+      reached.some((r) => r.from === r.to)
     ) {
       dropped += rels.length;
       continue;
     }
+    // Two premises fused into one element are one premise.
+    const mapped = collapsePremises(key, reached);
+    const signature = argumentSignature(mapped);
+    if (seen.has(signature)) {
+      dropped += rels.length;
+      continue;
+    }
     seen.add(signature);
+    dropped += rels.length - mapped.length;
     const argumentId = key.startsWith("solo-") ? undefined : `arg-m${round}-${++argCount}`;
     newRelations.push(
       ...mapped.map((r) => {
@@ -314,7 +360,7 @@ function mergeWithReport(current, incoming, { label } = {}) {
   // ── Log ────────────────────────────────────────────────────────────────────
   const reviews = reviewsOf(incoming).length;
   const findings = [
-    `Merged "${incomingLabel}" as process ${newLetters.join(", ")} (${incoming.elements.length} elements, ${incoming.relations.length} relations, at step ${incoming.round}).`,
+    `Merged "${incomingLabel}" as process ${newLetters.join(", ")} (${incoming.elements.length} elements, ${incomingRelations.length} relations, at step ${incoming.round}).`,
     fused.length
       ? `Fused as identical to an existing element: ${fused.map((f) => `${f.from} → ${f.id}`).join(", ")}.`
       : "",
@@ -350,7 +396,7 @@ function mergeWithReport(current, incoming, { label } = {}) {
     relations: [...current.relations, ...newRelations],
     log: [
       ...current.log,
-      makeLogEntry(round, findings, "Merged", changes || "Nothing new added"),
+      makeLogEntry(round, "Merged", changes || "Nothing new added", findings),
     ],
   };
   if (groups.length || current.groups !== undefined) merged.groups = groups;

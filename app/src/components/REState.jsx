@@ -11,7 +11,10 @@ import {
   currentRound,
   roundOfStep,
   withoutSuperseded,
+  argumentRelationsOf,
+  sortElementIds,
 } from "../utils/stateUtils.js";
+import { confidenceLabel } from "../utils/confidenceLabel.js";
 import { pinsOf } from "../utils/pinUtils.js";
 import { useREActions } from "../hooks/useREActions.js";
 import { useAutosaveDraft } from "../hooks/useAutosaveDraft.js";
@@ -42,6 +45,9 @@ import { EditModals } from "./user_edits/EditModals.jsx";
 import { GroupModal } from "./user_edits/GroupModal.jsx";
 import { AddBar } from "./user_edits/AddBar.jsx";
 import { ModalShell } from "./user_edits/ModalShell.jsx";
+import { UndoNotice } from "./UndoNotice.jsx";
+import { LiveRegion } from "./LiveRegion.jsx";
+import { useStepAnnouncer } from "../hooks/useStepAnnouncer.js";
 import { DEFAULT_WEIGHTS } from "../constants/simulationWeights.js";
 
 /**
@@ -143,25 +149,29 @@ export default function REState({
     editingEl,
     setEditingEl,
     handleEditSave,
-    editingRel,
-    setEditingRel,
-    handleRelEditSave,
     handleEditRequest,
     handleWithdrawRequest,
     handleWithdrawConfirm,
+    handleRejectRequest,
+    handleRejectConfirm,
     handleReinstateElement,
     withdrawingId,
     setWithdrawingId,
+    rejectingId,
+    setRejectingId,
     handleWithdrawRelRequest,
     handleReinstateRelation,
     handleDeleteRelationsByArgId,
     handleAddElement,
     handleReviseElementText,
+    handleSetConfidence,
+    handleRelationRevise,
     handleAddRelation,
     handleAddNewArgument,
     handleArgumentRevise,
     handleQuestionnaireSelectAnswer,
     handleRejectElements,
+    handleWithholdElements,
     handleRejectRelations,
     handleSaveReview,
     handleDiscardReview,
@@ -187,6 +197,94 @@ export default function REState({
     handleCloseRound,
     canCloseRound,
   } = useREActions(initialState);
+
+  // ── The undo notice ──────────────────────────────────────────────────────
+  // A change made in place — on a card, or by a single press — announces
+  // itself with an Undo (`UndoNotice`). It belongs to the step it made: at
+  // any other step it goes, so its Undo cannot reach past it, and an edit that
+  // changed nothing, making no step, never shows one.
+  const [notice, setNotice] = useState(null);
+  const noticeCount = useRef(0);
+  const announce = (text) => {
+    // Measured as it is raised: it stands across the top of the workspace.
+    const r = rowRef.current?.getBoundingClientRect();
+    setNotice({
+      text,
+      step: state.round + 1,
+      key: ++noticeCount.current,
+      anchor: r ? { top: r.top, left: r.left, width: r.width } : null,
+    });
+  };
+  // Dropped in render rather than in an effect, as a stale pin is in Graph.
+  if (notice && state.round !== notice.step) setNotice(null);
+  // Every change said to a screen reader (`LiveRegion`), the notice's words
+  // where there is one. Undo and redo say which they are as they are pressed,
+  // and only when there is something to undo or redo, or the next change
+  // would be told as one.
+  const announcer = useStepAnnouncer(state, notice);
+  const markStep = announcer.mark;
+  const undo = useCallback(() => {
+    if (!canUndo) return;
+    markStep("undo");
+    handleUndo();
+  }, [canUndo, markStep, handleUndo]);
+  const redo = useCallback(() => {
+    if (!canRedo) return;
+    markStep("redo");
+    handleRedo();
+  }, [canRedo, markStep, handleRedo]);
+  /** How a notice names a relation: an argument by its premises. */
+  const relationName = (rel) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    return argument
+      ? `Argument ${argument
+          .map((r) => r.from)
+          .sort(sortElementIds)
+          .join(", ")} → ${rel.to}`
+      : `${rel.from} → ${rel.to}`;
+  };
+  const reviseText = (id, text) => {
+    handleReviseElementText(id, text);
+    announce(`${id} reworded`);
+  };
+  const setConfidence = (id, value) => {
+    handleSetConfidence(id, value);
+    announce(`${id}: confidence set to ${confidenceLabel(value).text}`);
+  };
+  /** An argument revised in its card's editor: one step, one notice. */
+  const reviseArgument = (rel, form) => {
+    const name = relationName(rel);
+    const after = handleArgumentRevise(form, rel);
+    announce(`${name} revised`);
+    return after;
+  };
+  /** A relation revised in its card's editor: one step, one notice. */
+  const reviseRelation = (rel, form) => {
+    const after = handleRelationRevise(rel, form);
+    announce(`${relationName(rel)} revised`);
+    return after;
+  };
+  // An element's three states, in its card's words: Accept, Withhold, Reject.
+  const withdrawElement = (id, reason) => {
+    handleWithdrawConfirm(id, reason);
+    announce(`${id} withheld`);
+  };
+  const rejectElement = (id, reason) => {
+    handleRejectConfirm(id, reason);
+    announce(`${id} rejected`);
+  };
+  const reinstateElement = (id) => {
+    handleReinstateElement(id);
+    announce(`${id} accepted`);
+  };
+  const withdrawRelation = (rel) => {
+    handleWithdrawRelRequest(rel);
+    announce(`${relationName(rel)} withdrawn`);
+  };
+  const reinstateRelation = (rel) => {
+    handleReinstateRelation(rel);
+    announce(`${relationName(rel)} reinstated`);
+  };
 
   // Not the sample: it is a fixed demonstration anyone can reload from the home
   // page, and autosaving it would bury the visitor's own work under it. It can
@@ -243,7 +341,23 @@ export default function REState({
         return;
       }
 
-      if (!(e.ctrlKey || e.metaKey)) return;
+      // Nor where something has answered the keys already: a card's editor
+      // undoes its own changes, none of them a step yet.
+      if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+
+      // Ctrl/⌘+F goes to the text panel's search once nothing is selected:
+      // Escape lets go of the selection first, which the reader asked for, so
+      // the shortcut never pulls them out of the card they picked. Selected,
+      // or with the search not on screen, it is the browser's find again.
+      if (e.key.toLowerCase() === "f" && !e.shiftKey && !e.altKey) {
+        const box = document.querySelector("[data-panel-search]");
+        if (!selected && !selectedRel && box?.getClientRects().length) {
+          e.preventDefault();
+          box.focus();
+          box.select();
+        }
+        return;
+      }
 
       // Ctrl/Cmd+Shift+Z, and Ctrl+Y for the Windows habit.
       const isRedo =
@@ -252,15 +366,15 @@ export default function REState({
 
       if (isRedo) {
         e.preventDefault();
-        handleRedo();
+        redo();
       } else if (isUndo) {
         e.preventDefault();
-        handleUndo();
+        undo();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo, handleSelectNode, tourActive]);
+  }, [undo, redo, handleSelectNode, tourActive, selected, selectedRel]);
 
   const dims = useWindowSize();
   // Through the hook rather than a comparison written out here: it is the app's
@@ -448,11 +562,19 @@ export default function REState({
     selectedRel,
     onSelectRel: handleSelectRel,
     onEditRequest: handleEditRequest,
-    onEditRelRequest: setEditingRel,
+    // A statement reworded by clicking into it. Not on the History tab, whose
+    // panel is a past step: the wording on screen is not the element's own.
+    onReviseText: tab === "history" ? null : reviseText,
+    onSetConfidence: tab === "history" ? null : setConfidence,
+    // Relations and arguments are revised on their own cards. Not on
+    // History, as above.
+    onReviseRelation: tab === "history" ? null : reviseRelation,
+    onReviseArgument: tab === "history" ? null : reviseArgument,
     onWithdrawRequest: handleWithdrawRequest,
-    onReinstate: handleReinstateElement,
-    onWithdrawRelRequest: handleWithdrawRelRequest,
-    onReinstateRel: handleReinstateRelation,
+    onRejectRequest: handleRejectRequest,
+    onReinstate: reinstateElement,
+    onWithdrawRelRequest: withdrawRelation,
+    onReinstateRel: reinstateRelation,
     onAddElement: handleAddElement,
     onAddRelation: handleAddRelation,
     onAddNewArgument: handleAddNewArgument,
@@ -503,10 +625,13 @@ export default function REState({
     onSelectRel: handleSelectRel,
     onAddElement: handleAddElement,
     onReviseElementText: handleReviseElementText,
+    onReviseCardText: reviseText,
+    onSetConfidence: setConfidence,
     // Let the graph offer the same per-element actions as the text tab.
     onEditRequest: handleEditRequest,
     onWithdrawRequest: handleWithdrawRequest,
-    onReinstate: handleReinstateElement,
+    onRejectRequest: handleRejectRequest,
+    onReinstate: reinstateElement,
     onAddRelation: handleAddRelation,
     onAddNewArgument: handleAddNewArgument,
     onDeleteRelationsByArgId: handleDeleteRelationsByArgId,
@@ -514,6 +639,7 @@ export default function REState({
     recentlyAdded,
     onScrollToRelations: scrollToRelations,
     onRejectElements: handleRejectElements,
+    onWithholdElements: handleWithholdElements,
     onRejectRelations: handleRejectRelations,
     onSaveReview: handleSaveReview,
     onDiscardReview: handleDiscardReview,
@@ -629,6 +755,12 @@ export default function REState({
           // a tab of its own, with nothing beside it to reclaim.
           onToggleFullscreen={isWide ? () => setShowText((s) => !s) : null}
           fullscreenHides="text panel"
+          // A node clicked shows its element in the text panel, brought back
+          // beside the graph if it was folded away. Not when narrow, where the
+          // panel would replace the graph: the graph pins its card instead.
+          // Nor during the tour, which decides itself whether the panel is on
+          // screen — a click there would bring out nothing.
+          onShowInText={isWide && !wideTour ? () => setShowText(true) : null}
         />
       )}
     </div>
@@ -743,9 +875,9 @@ export default function REState({
         workflowLoops={workflowLoops}
         onStartWorkflow={startWorkflow}
         onStopWorkflow={stopWorkflow}
-        onUndo={handleUndo}
+        onUndo={undo}
         canUndo={canUndo}
-        onRedo={handleRedo}
+        onRedo={redo}
         canRedo={canRedo}
         showTabNav={showTabNav}
         setShowTabNav={setShowTabNav}
@@ -878,18 +1010,27 @@ export default function REState({
         editingEl={editingEl}
         setEditingEl={setEditingEl}
         onEditSave={handleEditSave}
-        editingRel={editingRel}
-        setEditingRel={setEditingRel}
-        onRelEditSave={handleRelEditSave}
-        onArgumentSave={handleArgumentRevise}
-        relations={state.relations}
-        elements={state.elements}
-        argumentsOnly={hideNonEntailsRels}
         round={state.round}
         withdrawingId={withdrawingId}
-        onWithdrawConfirm={handleWithdrawConfirm}
+        onWithdrawConfirm={withdrawElement}
         onWithdrawCancel={() => setWithdrawingId(null)}
+        rejectingId={rejectingId}
+        onRejectConfirm={rejectElement}
+        onRejectCancel={() => setRejectingId(null)}
       />
+
+      {notice && state.round === notice.step && (
+        <UndoNotice
+          notice={notice}
+          anchor={notice.anchor}
+          onUndo={() => {
+            setNotice(null);
+            undo();
+          }}
+          onClose={() => setNotice(null)}
+        />
+      )}
+      <LiveRegion message={announcer.message} />
     </main>
   );
 }

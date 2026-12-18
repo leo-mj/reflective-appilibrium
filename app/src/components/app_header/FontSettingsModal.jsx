@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { C } from "../../constants/colors.js";
-import { btn } from "./appHeaderStyles.js";
+import { btn, centredDialog } from "./appHeaderStyles.js";
 import { useDialog } from "../../hooks/useDialog.js";
 
 const FONTS = [
@@ -25,7 +25,7 @@ export function applyFont(fontId) {
 /** @param {{ open: boolean, onClose: () => void, returnFocusTo?: { current: HTMLElement|null } }} props */
 export function FontSettingsModal({ open, onClose, returnFocusTo }) {
   const [fontId, setFontId] = useState(
-    () => localStorage.getItem("fontId") ?? "system"
+    () => localStorage.getItem("fontId") ?? "system",
   );
 
   const titleId = useId();
@@ -49,10 +49,7 @@ export function FontSettingsModal({ open, onClose, returnFocusTo }) {
         {...dialogProps}
         aria-labelledby={titleId}
         style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
+          ...centredDialog,
           zIndex: 200,
           background: C.panel,
           border: `1px solid ${C.border}`,
@@ -94,7 +91,9 @@ export function FontSettingsModal({ open, onClose, returnFocusTo }) {
             </button>
           ))}
         </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}
+        >
           <button onClick={onClose} style={{ ...btn(false), color: C.dim }}>
             Done
           </button>

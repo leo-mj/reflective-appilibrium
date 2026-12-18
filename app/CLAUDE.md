@@ -22,7 +22,10 @@ they say what they are**, in both builds: the AI notice reads "Pre-set:
 written by <model> for this demo" and the tab
 header "pre-set (<model>)" (`AiDisclosureBanner`, `SuggestionToolbar`, both
 reading `SampleSuggestionsContext`). The model named did write them, so an
-accepted one keeps it as its `origin`. **The Arguments tab's samples have more
+accepted one keeps it as its `origin`. **The Merge tab's pairs name no
+model**, none having written them — the fixture is by hand and the fallback is
+word overlap — so its notice reads "Pre-set for this demo, not suggested by a
+model" and its header names nothing. **The Arguments tab's samples have more
 than one author**: `claude-fable-5` wrote them, `claude-opus-5-5` made four
 bridges more precise and wrote the two that fail the checker. So the response
 carries `argument_models`, parallel to the arguments, and each accepted
@@ -309,16 +312,255 @@ A guided RE mode where all elements and argument relations are pre-populated fro
 ## Text panel cards
 
 A card is the claim first and everything said about it second, and the layout
-says so: the id badge and the two action buttons on one line, the statement
-under them, a rule, and then the stats. `text_panel/TextTabCards.jsx` builds
-them out of the primitives in `TextTabPrimitives.jsx`.
+says so: the id badge and the statement beside it, the actions over the card's
+top-right corner, then a rule and the stats under the statement.
+`text_panel/TextTabCards.jsx` builds them out of the primitives in
+`TextTabPrimitives.jsx`.
 
-- **A joint argument carries one set of actions**, in a header row of its own
-  ("Argument · 2 premises"): revising or withdrawing any premise acts on the
-  whole argument, and buttons on every premise row read as though one could be
-  revised alone. A one-premise argument and a relation keep theirs on the row.
-  **Withdraw is outlined, not red**: it is undone by Reinstate and is the
-  method at work, and red is kept for what cannot be taken back.
+- **The claim is the largest type on the card**: `CONTENT_FONT_SIZE` (13px)
+  for statements, premises, explanations and earlier wordings;
+  `META_FONT_SIZE` (11px) for the stats and scores. The claim was 11, a notch
+  under the chrome, to fit more cards; the room comes from the chrome now.
+- **The actions stand over the card's top-right corner** (`CardActions`), the
+  same place on every card — element, relation and argument alike — and take
+  no width: the statement runs the card's full width, and shown, they cover
+  the end of its first line, over a soft edge of the panel's ground (`fade`,
+  element cards; a relation's first row is badges and its pill). Three
+  placements came before it and were dropped: floated
+  beside the text, they stood somewhere different on every card; in a column
+  of their own, that column stood about 66px empty beside every card the
+  pointer was not on; under the badge, badge and icons stood about 54px, so
+  every one- or two-line card grew to that height. Every statement starts at
+  one left edge (`cardGrid`).
+- **They are icons** (`ActionButtons`), 26px circles in the shape of the
+  assist tabs' Accept/Reject/Modify, named by `aria-label` and tooltip. In
+  words they would cover a third of a narrow panel's line. There is no worded
+  form any more: the graph's pinned card was its last user, and is this card
+  now (below). E2E finds them by role and name, never by text.
+- **An element card offers the two states the element is not in**: Revise,
+  then two of ✓ Accept, ⊖ Withhold and ✕ Reject (`stateActionsFor` in
+  `text_panel/elementStates.js`), the assist tabs' three answers drawn as
+  they are there. The three are rethon's (root `CLAUDE.md`, "Three
+  attitudes"): Withhold makes it withdrawn, held neither way; Reject holds
+  it false. **Both ask for a reason** (`WithdrawReasonModal`, its `verb`),
+  shown under the struck-through statement ("Rejected: …"). Accept is in the
+  supports teal's text tone; Withhold and Reject are as quiet as Revise, red
+  being for what cannot be taken back. A relation has no negation, so its
+  card keeps Withdraw and Reinstate. The notices say "J3 withheld", "J3
+  rejected", "J3 accepted"; the log keeps "withdrawn" and "reinstated", the
+  status's and history's own words. **Rejecting an element on the board**
+  (`handleRejectRequest` / `handleRejectConfirm`) is one step, as
+  withholding is.
+- **A node clicked on the graph shows this card.** In analyze mode at wide
+  widths the click brings the text panel out beside the graph — out of full
+  screen, if it was folded away — where the selection's card heads the list
+  (`onShowInText`); nothing is pinned over the canvas, which only repeated
+  that card. Where the panel could only *replace* the graph — an assist tab's
+  companion, a phone — and while the tour runs, which decides itself whether
+  the panel is on screen, the graph pins this same card instead
+  (`PinnedElementCard`, in `NodeTooltip`'s `body`), selected — details open
+  whatever the fold says, actions shown — so selecting an element shows the
+  same thing on the canvas as in the panel. It was a summary of its own, which left out the process,
+  coverage, group, withdrawal scores and sources. Being the panel's card it
+  needs the panel's context, which `PinnedElementCard` builds from the same
+  pieces `TextTab` does: badge colours from `useElementBadges`, coverage from
+  `panelCovers`, and the scores from `useWithdrawalDeltas`, which both share —
+  one request while both are on screen, one slot so a coarse key cannot hand
+  back an older state's numbers. It closes once any of its actions is used. A
+  hover still shows the short summary: a glance, not a selection.
+- **They show under the pointer** (`.card-actions` in `index.css`), which is
+  what they are pressed with. They also show always where there is no hover,
+  and always on the graph's pinned card (`data-card-alone`), which is opened
+  to act on one element. **They do not show for being selected or holding
+  the keyboard's focus.** A keyboard reader rewords with Enter, and icons
+  drawn on every card the arrows pass are clutter. They are still reached by
+  Tab from the card the keyboard is on, and show as Tab lands on one
+  (`.card-actions:focus-within`). Faded with `opacity` rather than removed,
+  so nothing moves when they appear. The wrapper is what fades, soft edge
+  and all.
+- **The list's scrollbar is on the left**, by `direction: rtl` on the scroll
+  box and `ltr` on a wrapper just inside it — a browser puts the scrollbar on
+  the side text starts from, and there is no other way to move it. Not a bidi
+  mistake to correct. "↑ Top" sits at `left: 22` to clear it. **It is thin and
+  faded until the pointer is over the list** (`.text-panel-scroll` in
+  `index.css`: the standard properties, plus `-webkit-` ones for Safari).
+- **The details toggle is ☰ → Text panel → Card details** (below), the rule
+  goes with the stats when they are folded, and the gaps between cards are
+  8px, not 14.
+- **Arguments and relations share one layout** (`LinkBody`), whatever the
+  relation and however many premises:
+  1. **A header row naming it**, "J7 ∧ P6 (jointly entail) J10", the
+     premises sorted, so the card is found at a glance down a list. One row
+     for a joint argument: a row a premise, each "J7 jointly entails J10",
+     read as claims each premise makes alone, which a joint step is exactly
+     not.
+  2. **Each sentence beside its id**, the ids in a column of their own, so
+     the sentences can be told apart and a long one wraps under its own
+     text. **Both sets of ids stay**: the header's identify the card, these
+     its sentences. The conclusion's line opens with "Therefore:" (or
+     "Therefore not:" for a preclusion) in bold, rather than taking a line of
+     its own and leaving an empty one above every premise.
+  3. **The explanation, then the details**: origin, step and status, folded
+     with an element card's (☰ → Text panel → Card details) and shown on the
+     selected card whatever the fold says. The status was a chip in an
+     argument's header row and a field on a relation's card; it is a field on
+     both.
+- **The relation is a pill** (`LinkPill`), boxed like the badges either side
+  of it, and is the card's select button. Selection and the keyboard's focus
+  ring it as they ring an element's badge. It was the type in bold coloured
+  text between arrows (`→ entails →`, `⇒ precludes ⇒`, the second reading as
+  "implies"), and a ring round that, over the row's selected tint, looked like
+  something gone wrong. The arrows went with it: the badges on either side
+  already show which way it runs.
+- **A sentence's id goes to the element's card** (`SentenceId`, on argument
+  and relation cards alike): a button, underlined under the pointer, whose
+  click or Enter focuses the element's card in the middle of the panel
+  (`goTo` in `cardFocus.js`), opening the section folded over it; where the
+  card is in no section — hidden by the search, say — it selects the
+  element, which puts its card at the top. **Each line carries the
+  element's two other states** (`LineAction`), what its card would offer,
+  named with the id ("Withhold J7", "Reject J7") since the card's own
+  Withdraw, for the whole argument, sits a few pixels away. They show over
+  the line's end on that line's hover or focus only (`.line-actions` in
+  `index.css`) — all lines at once made a column of buttons — and always
+  where there is no hover. On the id, Delete or Backspace and R do what
+  they do on the element's card.
+- **An argument carries one set of actions**, level with its header row:
+  revising or withdrawing any premise acts on the whole argument, and buttons
+  on every premise row read as though one could be revised alone. A joint
+  argument had a header of its own, "Argument · 2 premises", which a
+  one-premise argument lacked; the header row names both. **Withdraw is
+  drawn as quietly as Revise, and not red**: the icons tell them apart, a
+  louder Withdraw drew the eye to the one action that takes an element out,
+  and a withdrawal is undone by Reinstate — red is kept for what cannot be
+  taken back.
+- **A click into the statement rewords it in place** (`Statement` in
+  `TextTabCards.jsx`), the caret where the click landed (`offsetAtPoint`,
+  counted over the whole wording, a search's marks included; at the end where
+  the browser cannot say). Enter or leaving the field saves, Escape keeps the
+  wording, Shift+Enter is a new line. A save is one step, one log entry ("J3 — text:
+  … → …") and one undo, through `handleReviseElementText` — the same
+  bookkeeping as the Revise dialog. An unchanged or emptied field records
+  nothing. A click that ends a text selection does not open it, so text can
+  still be copied. The card's actions hide while it is open, since they cover
+  the end of its first line. The pinned card does it too, and stays open after.
+  **Not on the History tab**, whose panel shows a past step: `onReviseText` is
+  null there. From the keyboard, Enter on the card opens the same field (see
+  "The keyboard"); Revise is still the way to origin. **A rewording re-runs nothing**: rethon never reads wording, and the
+  withdrawal scores' key (`withdrawalKeyOf`) is exactly what the scoring
+  reads — elements by id, type and stance (active and revised being one
+  stance), the held theory's confidence order, argument links whatever their
+  status — so a revision asks for nothing unless it reinstates. A simulation
+  result's key (`simulationInputKey`) still tells `active` from `revised`, so
+  the first rewording of an active element marks a result stale.
+- **A relation is revised on its card**, as an argument is
+  (`text_panel/RelationEditor.jsx`): Revise, Enter or F2, or a click into the
+  explanation, opens the editor at the explanation — what Enter opened before
+  the card had an editor — with the type picker between the two statements,
+  where "J1 supports P1" is read. The statements are shown, not edited: which
+  two elements a relation joins is what it is, and each is reworded on its own
+  card. Type and explanation save together as one step
+  (`onReviseRelation`, `handleRelationRevise`, logged "Relation J1 → P1 —
+  type: … → …"); a type turned into entails or precludes makes the relation a
+  one-premise argument, and the focus follows it to that card. Where the view
+  hides relations that are not argument steps, only those are offered, plus
+  the relation's own type. The Revise relation dialog
+  (`EditRelationModal`) went with this, as the argument's had. An
+  explanation may be emptied, and one with none offers "Add an explanation"
+  where it can be edited — on the card under the pointer or selected only
+  (`[data-empty]` in `index.css`), taken out of the layout otherwise, and
+  always shown where there is no hover. On every card without one it was a
+  line of clutter down the list.
+- **An argument is revised on its card, all of it at once**
+  (`text_panel/ArgumentEditor.jsx`; root `CLAUDE.md`, "Revising an
+  argument"). Revise, Enter or F2, or a click into a sentence or the
+  explanation (`OpeningText` for the explanation and its "Add an
+  explanation") turns the card's sentences and explanation into the editor,
+  opened at the line clicked with the caret where the click landed
+  (`clickCaret` in `caretOffset.js`, counted over the wording and not
+  "Therefore:"). Each line is a source picker in the id column and its wording
+  beside it; ✕ takes a premise out, "+ premise" adds one. Enter in a field
+  saves, Shift+Enter is a new line, Ctrl/⌘+Enter saves from a picker or the
+  Entails/Precludes select, Escape drops everything. **One save, one step**
+  (`onReviseArgument`, `handleArgumentRevise`), never field by field: a
+  premise taken out replaces the argument, and saving each field would
+  replace it once per field. **A joint argument cut to one premise is
+  warned about** (`narrowedTo` in `argumentForm.js`), under the
+  Entails/Precludes picker: "One premise left: J7 alone would have to entail
+  J10, a stronger claim than J7 and P6 made together." Easily made without
+  meaning to by taking the others out; not a problem that stops the save,
+  since one premise can be all an argument needs. In the text colour, the
+  amber of `undermines` being unreadable on the light panel, and
+  `aria-live`, so a screen reader hears it arrive. It was a dialog (`ReviseArgumentModal`) until
+  the user asked for the premises to be edited where they are read. While it
+  is open the header row only names the argument — its pill is disabled,
+  since selecting rebuilds the panel under the editor — and the actions stand
+  aside. On close the card takes the focus back itself, a cancel rebuilding
+  nothing for `keep` to act on; where saving replaced the argument, `keep`
+  hands it to the replacing argument's card. Not on History's past steps
+  (`onReviseArgument` null there), where the card has no Revise at all.
+- **The editor outlives its card** (`text_panel/cardEditing.js`), a
+  relation's as an argument's. A selection made elsewhere — a node clicked on
+  the graph — rebuilds the panel and moves the card, which is then a new card;
+  held by the card, the editor went with it, unsaved changes and all. So
+  `TextTab` holds which card is open, by its key (state, `useCardEditing`),
+  and the editor's draft (a ref, `keepDraft` / `takeDraft`: it changes on
+  every key, and as state it would redraw every card each time). The draft is
+  the form, its undo history and the line the focus was in, which the next
+  editor drawn puts the focus back on — only if the rebuild dropped it. The
+  "Just added" card repeats an item that is also in its section; the editor
+  stays on the copy it was opened on (`drawsEditor`, `addedCardKey`) and
+  moves only when that copy goes. It closes when its item is no longer in the
+  state, an undo having taken it. A dimmed card is not dimmed while it holds
+  the editor. What the two editors share — the draft, the keys, the undo, the
+  fields and footer — is `cardEditor.js` (`useCardEditor`) and
+  `CardEditorParts.jsx`.
+- **Ctrl/⌘+Z in the editor undoes the editor's last change**, Ctrl/⌘+Shift+Z
+  or Ctrl+Y redoes, and the focus goes to the line undone. Never the
+  process's undo (REState's handler stands aside for a key already
+  `defaultPrevented`): nothing in the editor is a step until saved, and a step
+  undone under it left it showing what the step had taken away. Typing into
+  one field is one change until another field or another kind of change; a
+  premise taken out, added or swapped, the inference turned, or a relation's
+  type picked, is one each.
+- **Confidence is set from the card**: a click on its value opens the three
+  presets (`ConfidenceField`), and picking one is a step
+  (`handleSetConfidence`). **A revision, here as in the Revise dialog**: the
+  element is held otherwise than it was. It is marked revised and reinstated
+  if it was withdrawn, as any revision is (`reviseElement` in `stateUtils`).
+  **A rejected one stays rejected**, reason and all (`revisedStatus`): the
+  revision refines what is denied and takes nothing back. Its Status field
+  still says "Rejected" (`statusTag`), the rewording being on its
+  previous-wording panel.
+  **Only a change of wording records a previous wording**, on the history
+  event and on the element. A revision of confidence alone records none, in
+  either place, and the element keeps the wording an earlier rewording
+  replaced. The card dates that wording by the step that replaced it
+  (`lastRewordingRound`), and names a later revision in its Status field.
+  The dialog used to record the current wording as "previous" on a
+  confidence-only edit, so older files can carry two identical wordings. The
+  card and the node tooltip show none that reads as the current one. History
+  playback does not project confidence back (`asOfRound`), so a past step
+  shows today's confidence.
+- **A change made in place leaves a notice with an Undo** (`UndoNotice`, held
+  in `REState`): rewording, confidence and explanations from a card, and
+  withdrawing or reinstating an element, relation or argument. It belongs to
+  the step it made (`notice.step`) and goes at any other — a later change, an
+  undo, an edit that changed nothing — so its Undo can only take back the
+  change it names. It stands across the top of the workspace, clear of the add
+  bar, for eight seconds, held while the pointer or focus is on it. Its button
+  is named "Undo: J1 reworded", the header's being "Undo"; e2e finds the
+  header's with `exact: true`.
+- **The withdrawal scores say when they are out of date**: the hook keeps the
+  last answer while a new one loads (`updating` from `useWithdrawalDeltas`),
+  and the card's "If withdrawn" reads "· updating…" over faded bars until it
+  arrives. A failed request ends it as an answer does.
+- **The pinned card is dragged by the strip across its top** (`MoveGrip` in
+  `NodeTooltip.jsx`), not by its body, where a click rewords and a drag
+  selects text. Arrow keys move it (Shift for four times as far), a
+  double-click sends it back to its node, and it is held inside the window.
+  `Graph` keeps the place (`cardPlace`) for every node pinned after, until sent
+  back: a card moved out of the way is one the reader wants out of the way.
 - **A stat is a caption over a value** (`StatField`), not a bordered chip. A
   chip has to carry its own name inside it — "Confidence: Moderate" — which
   spends the width twice and leaves a row of pills that all look alike to be
@@ -346,7 +588,16 @@ them out of the primitives in `TextTabPrimitives.jsx`.
   the _list_; per card it took two dozen presses to mean it. It outlives the
   panel too, since leaving the text tab and coming back is not an instruction
   to unfold everything again. The region is hidden with `display` rather than
-  unmounted.
+  unmounted. **So it is one switch, Card details, in ☰ → Text panel**, beside
+  the panel's other settings, not one on every card: a per-card toggle that
+  folded every card was the same switch two dozen times over. It was a
+  "Details" button in the panel's own bar first, beside the search; that bar
+  is ways around the list — section links, search — and this is how the cards
+  are drawn, and hiding the bar (☰ → Section nav bar) took the button with it.
+  The menu reads the store itself, so no prop carries it. **The selected
+  card shows its details whatever the fold says**: selecting one is picking it
+  out to look at, which is what the stats are for — and why a switch two
+  clicks away is enough.
 - **A revision is announced by the previous-wording panel, not by a stat.** Its
   heading carries the round ("Revised in round 4 · Previous wording"), so a
   `Status: Revised` field beside it would say the same thing twice. Every other
@@ -374,8 +625,9 @@ them out of the primitives in `TextTabPrimitives.jsx`.
   ones. The scale is named in each bar's `title`, there being no visible axis.
 - **Which way is good news is said in words**: a delta is the score *without*
   the element minus the score now, so orange (+) means the position would
-  score higher without it and teal (−) that it earns its place. One caption at
-  the top of the panel says so, and each bar's hover text says it again.
+  score higher without it and teal (−) that it earns its place. Each bar's
+  hover text says so, and the tour does; a caption at the top of the panel
+  said it too and was dropped as a line spent on what the bars already say.
   **Two hover texts a row**: the bar and number say what the change means;
   the measure's name says what the measure is (`labelTitle`, from
   `SCORE_MEASURES`).
@@ -414,10 +666,40 @@ Two things to know before adding one:
   text when the child has no visible text of its own and no label already. A
   trigger whose visible text is a symbol — `×`, `✕` — counts as text to it, so
   those keep their own `aria-label` beside the tooltip.
+- **A trigger as wide as the window wants `atPointer`**, which opens the box
+  where the pointer came to rest along it rather than over its middle. The
+  collapsed add bar's strip is one: centred, its tooltip stood most of a
+  screen from the pointer. Near the window's foot the box opens above its
+  trigger (`ROOM_BELOW`), whatever the trigger.
 
 A test cannot read a `title` any more: `components/tooltipTestUtils.js` has
 `tooltipText(node)`, which hovers, waits out the delay and returns what the
 portal says.
+
+## The wide header
+
+Two rows in every mode: the question, with the round and step beside it, then
+the tabs. It is about 75px; the heading used to be "Reflective Equilibrium —
+Round 3 · Step 7" over the topic on a line of its own, at about 94px.
+
+- **The question is the `h1`**, the round and step a dimmer span inside it —
+  e2e reads the step from the `h1`. The app's name was the heading, which the
+  mark and the page title already say. The institute's logo is on the home
+  page only (`ieit_logo.svg`, still in `public/`). `TopicLabel` is spans
+  drawn as blocks so that it may sit in a heading.
+- **Close round stands with Undo and Redo**, the three acting on the record
+  of the process; it stood by the heading, apart from them. Undo is an icon,
+  as Redo is, named "Undo" by `aria-label` — e2e finds it by that name.
+- **One control height, `WIDE_CONTROL_HEIGHT` (30px)**, for every button in
+  both rows (`wideBtn`), Close round included; the app's mark is 28px so it
+  does not set the row's. `AppHeader.test.jsx` holds every button to it.
+- **Two things were tried and dropped.** One row, with the title beside the
+  tabs and Assist's sub-tabs on a row of their own: the title block sat
+  half-aligned against the tabs, the Text/Graph/Focus switch was a smaller
+  height than them, the sub-tabs ended up across the screen from Assist, and
+  the graph moved down on entering Assist. A rail of tabs down the left edge was
+  mocked up and saved about 50px of height for 88px of the graph's width; not
+  built. Whatever comes next keeps one header height in every mode.
 
 ## The ☰ menu
 
@@ -468,7 +750,9 @@ them. Every target is 44px or more, and the ☰ button is 44px square.
 **The graph at phone width.** The opening fit, on the Graph and History tabs,
 stops at `NARROW_FIT_MIN_ZOOM` (`utils/graphHelpers.js`), where the smallest id
 is drawn at 10px — fitted whole, the sample's were 6–7px — and the rest is
-panned to; the fit button still frames everything, having been asked to. The
+panned to. The tour's sections that frame the whole graph keep the same floor
+(`e2e/tour.spec.js` checks the last one); the fit button still frames
+everything, having been asked to. The
 legend folds behind one button (`Legend`'s `collapsible`), which counts what
 the legend is hiding, since a folded filter still filters.
 
@@ -660,13 +944,168 @@ nothing on the canvas takes the focus. Everything they offer is in the text
 panel — every statement whole, every relation with its explanation — so that
 panel has to work without a mouse, and `e2e/a11y.spec.js` ("the text panel can
 be worked by keyboard alone") walks it: search, fold a section, select a
-relation and an element, open Revise, Tab, Escape.
+relation and an element, walk the cards, open Revise, Tab, Escape.
 
-What that walk found, and what fixed it:
+**The cards are one list** (`text_panel/cardFocus.js`): one Tab stop, the
+arrows — ← and → the same as ↑ and ↓, the list having one dimension — and
+Home/End from card to card, Page Down/Up from section to section. On a card, **Enter** (or F2) opens its statement —
+a relation's editor at its explanation, an argument's at its first premise —
+for rewording, and Enter or Escape there hands the focus back to the card. **Space selects**. **Delete** (or Backspace) withdraws or reinstates — on an element, withholds or accepts — and **R** rejects an element, or accepts it again. A card's own
+controls are tabbed to from that card only. Each card had been four or five
+Tab stops, and the thirtieth over a hundred presses away.
+
+- **An arrow opens a folded section it reaches**, rather than skipping what
+  that section holds. ↓ from the last judgment, with Principles folded,
+  unfolds Principles and goes to its first card. ↑ goes to a section's last
+  card. Each card section in `SectionListing` carries `data-card-section`, and
+  `data-folded` when it is folded over at least one card. An empty section is
+  passed over, there being nothing to open it for. `foldedOnTheWay` finds the
+  nearest such section between the card and the next one, and `onUnfold`,
+  from `TextTab`, opens it. The focus goes in on the render that opening
+  brings and on no later one.
+- **Page Down and Page Up go a section at a time** (`sectionJump`): Page
+  Down to the next section's first card, Page Up to the start of the
+  section, then to the previous one's. The arrows alone took dozens of presses
+  to get from the judgments to the arguments. A folded section is opened and
+  entered at its first card, either way; an empty one is passed over; past
+  the last section or before the first, the list's last or first card. The
+  section's heading is brought to the top of the panel (`goTo`), since
+  focusing scrolls only as far as the card, which going down leaves at the
+  bottom edge. **Every part of the panel holding cards is a section**
+  (`data-card-section`): the type sections, "Just added", and the
+  highlighted view's parts — the selection, its neighbours, its relations and
+  the rest — which were bare headings over cards until then, and are now
+  wrapped like the type sections, their sticky headings with them.
+- **Delete or Backspace is the card's Withdraw or Reinstate button**
+  (`onRemove` in `cardKeyDown`), whichever the card shows — on an element's
+  card, Withhold or Accept, a rejected one being accepted: an element's
+  asks for its reason in the same dialog, a relation's or an argument's is
+  made at once (the whole argument), and the undo notice comes as it does
+  for the buttons. Backspace because a Mac keyboard's Delete key sends it.
+  **R rejects an element**, through the same dialog, **or accepts it again
+  if it is rejected** (`onReject`, `stateKeysFor` in `elementStates.js`);
+  not with Ctrl, ⌘ or Alt, Ctrl/⌘+R being the browser's reload. Only on the card itself, so a field or an open editor keeps both
+  keys. **Where that takes the card out of the list** — withdrawn items
+  hidden from the legend — the focus goes to the card that was next to it,
+  or the one before the last (`keep(key, { orNeighbour: true })`), rather
+  than to the page. The list holds on to that through a dialog the card
+  opened, since the change comes when it closes.
+- **Every change is said to a screen reader**, through one polite live
+  region (`LiveRegion`, mounted empty with `REState` and only its words
+  changing — a region that arrives holding its text is one most screen
+  readers never announce). A change made with the keyboard lands where the
+  reader is not: Delete hands the focus to the next card, Ctrl+Z changes a
+  list and a graph the focus is nowhere near. **What it says is read off the
+  state** (`useStepAnnouncer`, `utils/stepAnnouncement.js`), so the add bar,
+  an assist tab's Accept and a card are all covered without each handler
+  speaking. **Briefly**, since it is said after every change: a new step is
+  the undo notice's words where it left one ("J3 withdrawn"), else its log
+  line made brief (`brief` — a revision as "J3 revised", suggestions taken
+  in without their wording: "J4 added as withheld"). **No undo hint**: "Undo with Command+Z"
+  after every change was dropped as noise, Ctrl/⌘+Z being the one shortcut a
+  screen reader user can be counted on to know. Undo and redo name the step
+  in the words it was said in ("Undone: J3 withdrawn"; the hook keeps them by
+  step, since a notice can say what its log line does not — "J2: confidence set
+  to High" against "J2 revised"), and say which they are as they are
+  pressed (`mark`), only when there is something to undo or redo, or the
+  next change would be told as one. A round closed is said as one, by
+  hand or by the workflow. An import or a jump of more than a step says
+  nothing. **The undo notice is no live region any more**: it was a
+  `role="status"` mounted with its text, and its Undo and Dismiss were read
+  with it.
+- **Groups and Coherence are in the list too**, each a section
+  (`data-card-section` "groups" and "coherence", `data-folded` as the type
+  sections), so the arrows and Page Down/Up reach them. **A group is a card**
+  (`grp:G1`): Space selects it, Enter or F2 opens its dialog, its name ringed
+  as an element's badge is. Its Expand, Edit and Ungroup, and its members, are
+  tabbed to from it. No Delete: Ungroup is undone by the header's Undo, not a
+  notice, and takes the name with it. **Coherence reads a rejected element as
+  its negation** (root `CLAUDE.md`, "Three attitudes"): support or entailment
+  from a held element into one is listed with the tensions, marked
+  "(rejected)", and Possible support names withheld elements only.
+  **Every line of Coherence is a card**
+  (`FindingCard`, named with its kind: "Tension: J1 conflicts P1"), and Space
+  selects what it is about — a tension's or possible support's relation, an
+  orphan's element (`coherenceFindings` in `utils/coherence.js` carries it
+  beside the text, the relation as held, since selection compares by
+  identity). The section is shown with a selection too, so the line stays put
+  for the next Space. Cross-cluster tensions select their relation; a merge
+  candidate selects nothing, and nor does a cluster, which is a card with its
+  members tabbed to. A finding has no badge, so the keyboard's mark is an
+  outline round its line (`.finding-card`); a cluster's goes on its chip
+  (`data-card-mark`). **A member's badge on a group's or cluster's card**
+  (`Badge`'s `member`) selects the element as before, and the focus then goes
+  to the element's own card at the top (`keep` with `move`); it is not the
+  card's select button. And where the card the focus was kept for is gone
+  after the rebuild — a group selected, the panel then showing its members —
+  the focus goes to the list's stop rather than the page.
+- **Ctrl/⌘+F goes to the search, once nothing is selected** (REState's key
+  handler, `data-panel-search` on the box): Escape lets go of the selection
+  first. Selected, the key is the browser's find, so the shortcut never pulls
+  the reader out of a card they picked; so it is from inside a field, and
+  where the search is not on screen (full screen, another tab). From the box,
+  ↓ or Enter goes to the first card the search found, and Escape clears the
+  search, then, pressed again, goes back to the card the reader came from —
+  the list's Tab stop (`onLeave` on `NavBar`). Escape is the panel's own
+  there, the browser clearing a search field on it in some and not others.
+- **Enter edits without selecting.** Selection cannot follow the focus, as it
+  does in most listboxes: selecting rebuilds the panel around the selection
+  and reorders it, so walking with the arrows would reshuffle the list under
+  the reader. So Space is a separate choice.
+- **The focus survives the rebuild.** Selecting unmounts whatever had the
+  focus, a badge pressed with Enter included, and the focus used to drop to
+  the page. Now `keep(key)` notes the card's `data-card-key` before the
+  rebuild, and the list puts the focus back on that card after it, wherever
+  the card has gone. It does so only if the focus was dropped: a reader who
+  has moved on keeps the focus where they put it.
+- **A click that selects a card hands it the focus** (`cardClick`): a click
+  on its badge, or on a relation's or argument's row (`data-card-row`). So
+  Enter rewords it next, as after Space. Left on the badge, the focus made
+  Enter press the badge again, which took the selection away. A card focused
+  from a pointer shows no keyboard mark, because `:focus-visible` follows the
+  last input.
+- **The Tab order is set on the DOM**, after every render: `applyRovingFocus`
+  sets each card's `tabindex` and parks every control in a non-stop card at
+  -1. A control's own `tabindex` is kept in `data-roving-tabindex` meanwhile.
+  So a control added to a card later is covered without knowing about any of
+  this. The spec's "every interactive control is reachable by keyboard" leaves
+  out what is inside a card for that reason, and checks instead that every
+  card is in the list with exactly one stop.
+- **The focus is marked on the badge, and nothing on the card moves**
+  (`.text-card:focus-visible [data-card-select]` in `index.css`). It is a 2px
+  ring standing 3px off the card's one select button: the badge on an
+  element card, the row's select button on a relation or argument card. The
+  ring is in that button's own colour (`--select-ring`, set where the button
+  is drawn). An outline takes no room. **Selection is the same ring**: the
+  selected badge's ring used to be a 2px shadow tight to it, in its own
+  border colour, which read as a slightly larger badge. One look serves
+  both. The focus needs a mark of its own only while the arrows are on a
+  card other than the selected one, and there the selected card is told
+  apart by its place, heading the list with its details open. That also
+  makes a card selected with Space look the same as one selected by a click.
+- **Three marks on the whole card were tried and dropped.** A browser outline
+  drew a square black box across the rule and the type bar, in a list made
+  of rows rather than boxes. A rounded ring in the card's colour needs room
+  above the badge, which sits on the card's top edge, while the type bar
+  runs from that edge to the rule. So the ring and the bar never lined up:
+  either a second left edge beside the bar, or a bar that grew and shrank
+  from card to card. A tint read as text selected for copying. The user
+  chose the badge, on the condition that nothing on the card moves.
+- **"Add an explanation" does not appear on the focused card**, only under
+  the pointer or on the selected card. It adds a line, so the arrows would
+  grow and shrink every card they passed, and Enter opens the field
+  without it.
+- **The mark is for the keyboard only**: a click into a card focuses it as
+  well, and needs no mark.
+- **The graph's pinned card is not in a list.** It is the same `ElementCard`,
+  but it is outside the panel, so it takes no focus itself and its controls
+  are tabbed to as before.
+
+What the first walk found, and what fixed it:
 
 - **A section folds by a button** (`SectionHeader`, `aria-expanded`), beside
   its "+" rather than around it. It was the header's click, on a div.
-- **A relation row is selected by a button** (`RowSelect`, the type between its
+- **A relation row is selected by a button** (`LinkPill`, the type between its
   ends, `aria-pressed`, named "Select relation: J1 supports P1"). The row was a
   clickable div; its end badges were buttons that said "Select J1" and, their
   click bubbling, selected the relation — so they are `inert` in a row now.
@@ -890,9 +1329,10 @@ lands on the border.
   is still over the card's outline: growing moves the card to the end of the
   drawing, and moving a node under the pointer is reported as leaving it.
   `e2e/statement-cards.spec.js` covers both under the `mobile` project. The
-  pinned details card **leaves out the statement** (`NodeTooltip`, on `el.card`),
-  the card beside it already showing it; status, earlier wording, reason,
-  confidence, origin and the actions stay. **Every hovered card answers with a heavier border** (`hovered`
+  card a click pins, where one is pinned (see "Text panel cards"), is the text
+  panel's whole element card, statement included — it used to leave the statement out here, the canvas card already
+  showing it, but a selection shows the same card wherever it is made (see
+  "Text panel cards"). **Every hovered card answers with a heavier border** (`hovered`
   on the card, 2.5px against 1.5), grown or not: one whose statement already
   fits used to do nothing at all under the pointer.
 
@@ -939,10 +1379,11 @@ tab change and a reload; a bar that came back on its own would not be worth
 folding away. Two rules the collapsed strip is built on: it **hides the bar
 without clearing it**, so a half-written statement is still there on the way back;
 and the strip is **one target**, the whole line being the button rather than a
-24px chevron on a line, with the visible words as its accessible name (WCAG 2.5.3
-— an `aria-label` of its own would have broken exactly that). The chevron is
-`aria-hidden`, and the lit tab rides in the name, since which form is folded away
-is what decides whether to open it.
+24px chevron on a line. **It shows the ▴ alone**: "Show add bar · element"
+beside it said in words what the chevron in the corner says. Having no words,
+it takes its name from an `aria-label` ("Show add bar · element"), the chevron
+being `aria-hidden`; the lit tab rides in the name and the tooltip, since which
+form is folded away is what decides whether to open it.
 
 **The bar is sized by its contents between two bounds, and the dragged height is
 the floor rather than the size.** Its controls grow — an argument taking on

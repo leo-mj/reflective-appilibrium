@@ -1,5 +1,8 @@
 /**
- * @fileoverview Horizontal navigation bar with section jump buttons and a search input.
+ * @fileoverview Horizontal navigation bar with section jump buttons and a
+ * search input: ways around the list, and nothing else. The cards' details
+ * toggle stood here and moved to ☰ → Text panel, being a setting of how the
+ * cards are drawn rather than a way to one of them.
  * Purely presentational — no context dependency.
  * @module components/TextTabNavBar
  */
@@ -19,6 +22,9 @@ const titleCase = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
  * @param {function} props.onSearch      - Called with the new query string.
  * @param {function} props.onNavigate    - Called with the section key when a pill is clicked.
  * @param {boolean}  [props.isWide=true] - Narrow drops the pills for a full-width search.
+ * @param {function} [props.onLeave] - `("first" | "back")`: takes the focus
+ *   from the search to the cards — the first, or the one it was on — and says
+ *   whether there was one.
  */
 export function NavBar({
   navItems,
@@ -28,6 +34,7 @@ export function NavBar({
   onSearch,
   onNavigate,
   isWide = true,
+  onLeave,
 }) {
   if (!navItems.length) return null;
   return (
@@ -64,10 +71,12 @@ export function NavBar({
                 }${item.count != null ? `, ${item.count}` : ""}`}
                 aria-current={isActive ? "true" : undefined}
                 style={{
-                  minHeight: 36,
+                  // 26px clears WCAG 2.5.8's 24px target; the pills are wide-only,
+                  // so this is a pointer's target, not a finger's.
+                  minHeight: 26,
                   boxSizing: "border-box",
-                  padding: "4px 8px",
-                  borderRadius: 10,
+                  padding: "2px 8px",
+                  borderRadius: 8,
                   fontSize: 11,
                   cursor: "pointer",
                   border: `1px solid ${isActive ? C.text : C.border}`,
@@ -85,27 +94,62 @@ export function NavBar({
         })}
       <input
         type="search"
+        // Ctrl/⌘+F comes here while nothing is selected (REState).
+        data-panel-search
         value={search}
         onChange={(e) => onSearch(e.target.value)}
+        // Out to the cards by keyboard: ↓ or Enter to the first of what the
+        // search found; Escape clears the search, and pressed again goes back
+        // to the card the reader came from. Cleared here rather than left to
+        // the browser, which clears a search field on Escape in some and not
+        // in others.
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "ArrowDown" || e.key === "Enter") {
+            if (onLeave?.("first")) e.preventDefault();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            if (search) onSearch("");
+            else onLeave?.("back");
+          }
+        }}
         placeholder="Search…"
         // A placeholder is no name: it goes when typing starts, and not every
         // screen reader reads it.
         aria-label="Search elements and relations"
         style={{
-          minHeight: 36,
           boxSizing: "border-box",
-          padding: "4px 7px",
-          borderRadius: 10,
-          fontSize: 16,
+          // The native search field draws a tinted line of its own above the
+          // box, which showed once the box was made shorter than its default.
+          appearance: "none",
+          WebkitAppearance: "none",
           border: `1px solid ${search ? C.text : C.border}`,
           background: "transparent",
           color: C.text,
           // No `outline: "none"`: that left a keyboard reader no sign of having
           // arrived in the box, the border changing only once text was typed.
-          minWidth: 70,
           ...(isWide
-            ? { marginLeft: "auto", width: "30%" }
-            : { width: "100%" }),
+            ? {
+                // Pill height, and it takes what is left of the pills' last row
+                // rather than a share of the bar — at a fixed 30% it wrapped onto
+                // a row of its own.
+                minHeight: 26,
+                padding: "2px 7px",
+                borderRadius: 8,
+                fontSize: 12,
+                flex: "1 1 90px",
+                minWidth: 90,
+              }
+            : {
+                // 16px on a phone, below which iOS zooms the page on focus.
+                minHeight: 36,
+                padding: "4px 7px",
+                borderRadius: 10,
+                fontSize: 16,
+                // The whole row.
+                flex: "1 1 0",
+                minWidth: 0,
+              }),
         }}
       />
     </div>

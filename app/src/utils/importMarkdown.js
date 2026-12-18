@@ -255,6 +255,32 @@ function validateSource(s, i, ctx) {
   };
 }
 
+/**
+ * The scalar withdrawal fields older states used, which `legacyHistory` in
+ * stateUtils still reads when an item has no `history`: dropped here, an older
+ * file's reinstated element came back with a history that said withdrawn.
+ */
+function legacyWithdrawalFields(item, ctx) {
+  const out = {};
+  if (item.withdrawnRound != null)
+    out.withdrawnRound = num(item.withdrawnRound, `${ctx}.withdrawnRound`);
+  if (item.reinstatedRound != null)
+    out.reinstatedRound = num(item.reinstatedRound, `${ctx}.reinstatedRound`);
+  if (item.withdrawals != null)
+    out.withdrawals = arr(item.withdrawals, `${ctx}.withdrawals`, 1_000).map(
+      (w, j) => {
+        const c = `${ctx}.withdrawals[${j}]`;
+        if (!w || typeof w !== "object" || Array.isArray(w))
+          throw new Error(`${c} must be an object`);
+        return {
+          from: num(w.from, `${c}.from`),
+          ...(w.to != null ? { to: num(w.to, `${c}.to`) } : {}),
+        };
+      },
+    );
+  return out;
+}
+
 function validateElement(e, i) {
   const ctx = `elements[${i}]`;
   const id = str(e.id, `${ctx}.id`, 10);
@@ -297,8 +323,7 @@ function validateElement(e, i) {
   if (e.revisedRound != null)
     result.revisedRound = num(e.revisedRound, `${ctx}.revisedRound`);
   if (e.reason != null) result.reason = str(e.reason, `${ctx}.reason`, 2_000);
-  if (e.withdrawnRound != null)
-    result.withdrawnRound = num(e.withdrawnRound, `${ctx}.withdrawnRound`);
+  Object.assign(result, legacyWithdrawalFields(e, ctx));
   if (e.history != null) result.history = history(e.history, `${ctx}.history`);
   if (e.rejectedRound != null)
     result.rejectedRound = num(e.rejectedRound, `${ctx}.rejectedRound`);
@@ -362,8 +387,7 @@ function validateRelation(r, i) {
   }
   if (r.revisedRound != null)
     result.revisedRound = num(r.revisedRound, `${ctx}.revisedRound`);
-  if (r.withdrawnRound != null)
-    result.withdrawnRound = num(r.withdrawnRound, `${ctx}.withdrawnRound`);
+  Object.assign(result, legacyWithdrawalFields(r, ctx));
   if (r.history != null) result.history = history(r.history, `${ctx}.history`);
   if (r.rejectedRound != null)
     result.rejectedRound = num(r.rejectedRound, `${ctx}.rejectedRound`);
@@ -437,12 +461,17 @@ function validateReview(r, i) {
   };
 }
 
+/**
+ * `options` is no longer written: the app always left it empty. An entry
+ * that holds one, written by hand or by an older tool, keeps it.
+ */
 function validateLogEntry(l, i) {
   const ctx = `log[${i}]`;
+  const options = str(l.options ?? "", `${ctx}.options`, 5_000);
   return {
     round: num(l.round, `${ctx}.round`),
     findings: str(l.findings ?? "", `${ctx}.findings`, 5_000),
-    options: str(l.options ?? "", `${ctx}.options`, 5_000),
+    ...(options && { options }),
     decision: str(l.decision ?? "", `${ctx}.decision`, 5_000),
     changes: str(l.changes ?? "", `${ctx}.changes`, 5_000),
   };
@@ -487,10 +516,24 @@ export function validateState(raw) {
     log: arr(raw.log ?? [], "log", 1_000).map(validateLogEntry),
   };
 
+  // The graph the fields make. Two elements under one id cannot be told apart
+  // by anything that names them — relations, groups, the log — so the file is
+  // refused; nothing in the app writes one. A relation to an element the file
+  // does not hold, or from an element to itself, is dropped rather than
+  // refused, as a stray group member or pin is.
+  const elementIds = new Set();
+  for (const e of result.elements) {
+    if (elementIds.has(e.id))
+      throw new Error(`elements: the id "${e.id}" is used twice`);
+    elementIds.add(e.id);
+  }
+  result.relations = result.relations.filter(
+    (r) => r.from !== r.to && elementIds.has(r.from) && elementIds.has(r.to),
+  );
+
   // After `elements`, which it is checked against; and dropped entirely once it
   // is down to one member, since a group of one is a group of none.
   if (raw.groups !== undefined) {
-    const elementIds = new Set(result.elements.map((e) => e.id));
     const groups = arr(raw.groups, "groups", 500)
       .map((g, i) => validateGroup(g, i, elementIds))
       .filter((g) => g.members.length > 1);
@@ -516,7 +559,6 @@ export function validateState(raw) {
   // are not elements are dropped rather than refused, as for a group: it is
   // provenance, and a record that has drifted is still a good process.
   if (raw.processes !== undefined) {
-    const elementIds = new Set(result.elements.map((e) => e.id));
     result.processes = arr(raw.processes, "processes", 50).map((p, i) => {
       const ctx = `processes[${i}]`;
       if (!p || typeof p !== "object" || Array.isArray(p))
@@ -539,7 +581,6 @@ export function validateState(raw) {
   if (raw.pins !== undefined) {
     if (!raw.pins || typeof raw.pins !== "object" || Array.isArray(raw.pins))
       throw new Error("pins must be an object");
-    const elementIds = new Set(result.elements.map((e) => e.id));
     result.pins = {};
     for (const [id, p] of Object.entries(raw.pins).slice(0, 1_000)) {
       if (!elementIds.has(id)) continue;

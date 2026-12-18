@@ -28,7 +28,11 @@ export const SCORE_SERIES = [
  * @param {number} props.snappedRound  — where playback is, for the marker
  * @param {string} [props.unitLabel]   — "Step" or "Round"
  */
-export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step" }) {
+export function RoundScoresChart({
+  roundScores,
+  snappedRound,
+  unitLabel = "Step",
+}) {
   const containerRef = useRef(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [tooltip, setTooltip] = useState(null);
@@ -61,8 +65,12 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
 
   if (points.length < 2) {
     return (
-      <div ref={containerRef} style={{ width: "100%", fontSize: 11, color: C.dim, paddingBottom: 4 }}>
-        Not enough data to chart (need arguments in at least 2 {unitLabel.toLowerCase()}s).
+      <div
+        ref={containerRef}
+        style={{ width: "100%", fontSize: 11, color: C.dim, paddingBottom: 4 }}
+      >
+        Not enough data to chart (need arguments in at least 2{" "}
+        {unitLabel.toLowerCase()}s).
       </div>
     );
   }
@@ -75,7 +83,9 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
 
   const labelSize = containerWidth > 0 ? 11 * (W / containerWidth) : 9;
 
-  const allValues = points.flatMap((d) => SCORE_SERIES.map(({ key }) => d[key]));
+  const allValues = points.flatMap((d) =>
+    SCORE_SERIES.map(({ key }) => d[key]),
+  );
   const dataMin = Math.min(...allValues);
   const dataMax = Math.max(...allValues);
   const pad = Math.max((dataMax - dataMin) * 0.15, 0.02);
@@ -94,7 +104,8 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
       .y((d) => yScale(d[key]))
       .curve(curveMonotoneX)(points);
 
-  const labelEvery = allRounds.length <= 10 ? 1 : Math.ceil(allRounds.length / 10);
+  const labelEvery =
+    allRounds.length <= 10 ? 1 : Math.ceil(allRounds.length / 10);
   const yTicks = scaleLinear().domain([yMin, yMax]).ticks(3);
   const fmtY = (v) => String(+v.toFixed(2));
 
@@ -110,7 +121,9 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
 
     let minDist = Infinity;
     let best = null;
-    for (const { key, label, color } of SCORE_SERIES.filter((s) => !hiddenSeries.has(s.key))) {
+    for (const { key, label, color } of SCORE_SERIES.filter(
+      (s) => !hiddenSeries.has(s.key),
+    )) {
       for (const d of points) {
         const dist = Math.hypot(xScale(d.round) - svgX, yScale(d[key]) - svgY);
         if (dist < minDist) {
@@ -148,8 +161,22 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
 
           {yTicks.map((t) => (
             <g key={t}>
-              <line x1={0} x2={iW} y1={yScale(t)} y2={yScale(t)} stroke={C.border} strokeWidth={0.5} />
-              <text x={-4} y={yScale(t)} textAnchor="end" dominantBaseline="middle" fill={C.dim} fontSize={labelSize}>
+              <line
+                x1={0}
+                x2={iW}
+                y1={yScale(t)}
+                y2={yScale(t)}
+                stroke={C.border}
+                strokeWidth={0.5}
+              />
+              <text
+                x={-4}
+                y={yScale(t)}
+                textAnchor="end"
+                dominantBaseline="middle"
+                fill={C.dim}
+                fontSize={labelSize}
+              >
                 {fmtY(t)}
               </text>
             </g>
@@ -157,8 +184,10 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
 
           {markerX != null && (
             <line
-              x1={markerX} x2={markerX}
-              y1={0} y2={iH}
+              x1={markerX}
+              x2={markerX}
+              y1={0}
+              y2={iH}
               stroke={C.supports}
               strokeWidth={1}
               strokeDasharray="3,2"
@@ -229,13 +258,25 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
             zIndex: 10,
           }}
         >
-          <span style={{ color: C.dim }}>{unitLabel} {tooltip.round} · </span>
-          <span style={{ color: tooltip.color, fontWeight: "bold" }}>{tooltip.label}</span>{" "}
+          <span style={{ color: C.dim }}>
+            {unitLabel} {tooltip.round} ·{" "}
+          </span>
+          <span style={{ color: tooltip.color, fontWeight: "bold" }}>
+            {tooltip.label}
+          </span>{" "}
           <span style={{ color: C.text }}>{tooltip.value.toFixed(3)}</span>
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11, color: C.dim }}>
+      <div
+        style={{
+          display: "flex",
+          gap: 10,
+          flexWrap: "wrap",
+          fontSize: 11,
+          color: C.dim,
+        }}
+      >
         {SCORE_SERIES.map(({ key, label, tooltip, color, width }) => {
           const hidden = hiddenSeries.has(key);
           return (
@@ -252,7 +293,14 @@ export function RoundScoresChart({ roundScores, snappedRound, unitLabel = "Step"
                 }}
               >
                 <svg width={14} height={4} style={{ flexShrink: 0 }}>
-                  <line x1={0} y1={2} x2={14} y2={2} stroke={color} strokeWidth={width * 2} />
+                  <line
+                    x1={0}
+                    y1={2}
+                    x2={14}
+                    y2={2}
+                    stroke={color}
+                    strokeWidth={width * 2}
+                  />
                 </svg>
                 {label}
               </span>

@@ -352,4 +352,42 @@ describe("rejecting", () => {
     ]);
     expect(screen.queryByText(/made worse off/)).toBeNull();
   });
+
+  // A rejected theory is held false, and stays on the board as one: credited
+  // to the model that wrote it, with the works it is developed in.
+  it("keeps its references and its author, as accepting does", async () => {
+    const { onRejectElements } = renderTab();
+    await suggest();
+    fireEvent.click(screen.getAllByRole("button", { name: /Reject/ })[0]);
+    const [rejected] = onRejectElements.mock.calls[0][0];
+    expect(rejected.origin).toBe("test-model");
+    expect(rejected.sources?.length).toBeGreaterThan(0);
+  });
+
+  it("says that rejecting holds it false", async () => {
+    renderTab();
+    await suggest();
+    expect(
+      screen.getAllByRole("button", { name: "Reject: hold it false" }),
+    ).not.toHaveLength(0);
+  });
+});
+
+// ─── Withholding ──────────────────────────────────────────────────────────────
+
+describe("withholding", () => {
+  it("adds the theory held neither way and clears the card", async () => {
+    const onWithholdElements = vi.fn();
+    const { onAddElement, onRejectElements } = renderTab({
+      onWithholdElements,
+    });
+    await suggest();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Withhold/ })[0]);
+    expect(onWithholdElements).toHaveBeenCalledWith([
+      expect.objectContaining({ type: "theory", origin: "test-model" }),
+    ]);
+    expect(onAddElement).not.toHaveBeenCalled();
+    expect(onRejectElements).not.toHaveBeenCalled();
+    expect(screen.queryByText(/made worse off/)).toBeNull();
+  });
 });

@@ -45,7 +45,7 @@ describe("fetchMergePairs", () => {
 
     const result = await fetchMergePairs(state);
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(result.model).toBe("sample");
+    expect(result.model).toBeNull();
     expect(result.suggestions.map((p) => [p.a, p.b])).toEqual([["J1", "J2"]]);
   });
 

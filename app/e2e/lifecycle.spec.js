@@ -23,22 +23,38 @@ const SAMPLE_ARGUMENTS = new Set(
 ).size;
 
 test.describe("Element lifecycle", () => {
-  test("withdraw records a reason, then reinstate brings it back", async ({ page }) => {
+  test("withhold records a reason, then accept brings it back", async ({ page }) => {
     await gotoHome(page);
-    await startFresh(page, "Withdraw and reinstate");
+    await startFresh(page, "Withhold and accept");
     await addElement(page, "judgment", "Breaking a promise to a friend is wrong.");
 
     await withdrawFirst(page, "Too absolute as stated.");
     await park(page);
 
-    await expect(page.locator('button:text-is("Reinstate")').first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Accept", exact: true }).first()).toBeVisible();
     await expect(page.locator("body")).toContainText("Too absolute as stated");
     await expect(page.locator("body")).toContainText(/withdrawn/i);
 
-    await page.locator('button:text-is("Reinstate")').first().click();
+    await page.getByRole("button", { name: "Accept", exact: true }).first().click();
     await park(page);
-    await expect(page.locator('button:text-is("Reinstate")')).toHaveCount(0);
-    await expect(page.locator('button:text-is("Withdraw")').first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Withhold", exact: true }).first()).toBeVisible();
+  });
+
+  // Rejected is held false, as rethon reads it — the third state, beside
+  // accepted and withheld — and asks for a reason as withholding does.
+  test("reject records a reason, and offers accept and withhold", async ({ page }) => {
+    await gotoHome(page);
+    await startFresh(page, "Reject");
+    await addElement(page, "judgment", "Breaking a promise to a friend is wrong.");
+
+    await withdrawFirst(page, "It proves too much.", "Reject");
+    await park(page);
+
+    await expect(page.locator("body")).toContainText("Rejected: It proves too much.");
+    await expect(page.getByRole("button", { name: "Accept", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Withhold", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reject", exact: true })).toHaveCount(0);
   });
 
   test("revise keeps the previous wording as history", async ({ page }) => {
@@ -93,8 +109,8 @@ test.describe("A joint argument", () => {
       name: "Argument actions: J7, P6 to J10",
     });
     await expect(actions).toHaveCount(1);
-    // The card: the nearest ancestor that also holds the conclusion's wording.
-    const card = actions.locator("xpath=ancestor::div[.//b[contains(., 'Therefore')]][1]");
+    // The card: the nearest ancestor carrying a card's key.
+    const card = actions.locator("xpath=ancestor::div[@data-card-key][1]");
     await expect(card.getByRole("button", { name: "Withdraw", exact: true })).toHaveCount(1);
     await expect(card.getByRole("button", { name: "Revise", exact: true })).toHaveCount(1);
 
@@ -119,11 +135,13 @@ test.describe("Revising an argument", () => {
       .getByRole("button", { name: "Revise", exact: true })
       .click();
 
-    const dialog = page.getByRole("dialog", { name: "Revise argument" });
-    await expect(dialog.getByRole("textbox", { name: "Premise 2" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Remove premise 2" }).click();
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toHaveCount(0);
+    // Revised on its card, not in a dialog.
+    const editor = page.getByRole("group", { name: "Revise argument" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(editor.getByRole("textbox", { name: "Premise 2" })).toBeVisible();
+    await editor.getByRole("button", { name: "Remove premise 2" }).click();
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toHaveCount(0);
 
     // One premise now, so no argument header; and the replaced joint argument
     // is the record, not something left on the board to reinstate.

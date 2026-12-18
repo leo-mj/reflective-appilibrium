@@ -25,7 +25,9 @@ const marker = (container) =>
 
 describe("SimulateScoresChart", () => {
   it("marks the step on screen, and dims the points still to come", () => {
-    const { container } = render(<SimulateScoresChart scores={SCORES} current={2} />);
+    const { container } = render(
+      <SimulateScoresChart scores={SCORES} current={2} />,
+    );
     expect(marker(container)).not.toBeNull();
     const dimmed = [...container.querySelectorAll("circle")].filter(
       (c) => c.getAttribute("opacity") === "0.35",
@@ -35,7 +37,9 @@ describe("SimulateScoresChart", () => {
   });
 
   it("draws no marker at step 0, which has no place on the axis", () => {
-    const { container } = render(<SimulateScoresChart scores={SCORES} current={0} />);
+    const { container } = render(
+      <SimulateScoresChart scores={SCORES} current={0} />,
+    );
     expect(marker(container)).toBeNull();
   });
 

@@ -279,6 +279,74 @@ describe("mergeStates", () => {
     const out = mergeStates(current, process({ elements: [el("J1", "New.")] }));
     expect("groups" in out).toBe(false);
   });
+
+  // Two incoming premises fused into one element came in as two identical
+  // links of one joint argument (audit L7a).
+  it("makes premises fused into one element one premise, retyped", () => {
+    const incoming = process({
+      elements: [
+        el("J1", "Lying is wrong."),
+        el("J2", "Lying  is wrong. "),
+        el("J3", "Promises bind."),
+        el("P2", "Keep faith."),
+      ],
+      relations: [
+        rel("J1", "P2", "jointly_entails", { argumentId: "a" }),
+        rel("J2", "P2", "jointly_entails", { argumentId: "a" }),
+        rel("J1", "J3", "jointly_precludes", { argumentId: "b" }),
+        rel("J2", "J3", "jointly_precludes", { argumentId: "b" }),
+      ],
+    });
+    const out = mergeStates(current, incoming);
+    const arriving = out.relations.slice(current.relations.length);
+    expect(arriving.map((r) => `${r.from} ${r.type} ${r.to}`)).toEqual([
+      "J1 entails P2",
+      "J1 precludes J2",
+    ]);
+    expect(out.log.at(-1).findings).toMatch(/2 incoming relations dropped/);
+  });
+
+  // One statement can support another in more than one way; the explanation
+  // is what tells two such relations apart.
+  it("keeps a relation held here when the incoming one explains it otherwise", () => {
+    const here = {
+      ...current,
+      relations: [rel("P1", "J1", "supports", { explanation: "Deception wrongs." })],
+    };
+    const incoming = process({
+      elements: [el("J1", "Lying is wrong."), el("P1", "Never deceive.")],
+      relations: [
+        rel("P1", "J1", "supports", { explanation: "It breaks trust." }),
+        rel("P1", "J1", "supports", { explanation: " Deception wrongs. " }),
+      ],
+    });
+    const out = mergeStates(here, incoming);
+    expect(out.relations.map((r) => r.explanation)).toEqual([
+      "Deception wrongs.",
+      "It breaks trust.",
+    ]);
+  });
+
+  // A superseded link is the record, not the position (audit L7b).
+  it("leaves out the links a revision had replaced", () => {
+    const incoming = process({
+      round: 5,
+      elements: [el("J1", "Other."), el("P1", "A rule.")],
+      relations: [
+        rel("J1", "P1", "entails", {
+          argumentId: "old",
+          status: "withdrawn",
+          supersededBy: "new",
+          history: [{ round: 3, type: "withdrawn" }],
+        }),
+        rel("P1", "J1", "entails", { argumentId: "new", addedRound: 3 }),
+      ],
+    });
+    const out = mergeStates(current, incoming);
+    expect(out.relations.filter((r) => r.supersededBy)).toEqual([]);
+    expect(out.relations).toHaveLength(current.relations.length + 1);
+    expect(out.log.at(-1).findings).toMatch(/2 elements, 1 relations?,/);
+  });
 });
 
 describe("previewMerge", () => {

@@ -110,7 +110,10 @@ function foldHistory(item, round) {
         reason = ev.reason;
         break;
       case "rejected":
+        // Rejected from its card carries a reason, as a withdrawal does; a
+        // suggestion rejected as it was offered carries none.
         status = "rejected";
+        reason = ev.reason;
         break;
       case "reinstated":
         status = revised ? "revised" : "active";
@@ -118,7 +121,9 @@ function foldHistory(item, round) {
         break;
       case "revised":
         revised = true;
-        previousText = ev[WORDING];
+        // A revision that left the wording alone — confidence, say — has no
+        // previous wording, and the one before it is still the one replaced.
+        if (ev[WORDING] !== undefined) previousText = ev[WORDING];
         if (status === "active") status = "revised";
         break;
     }
@@ -179,16 +184,24 @@ const DATED_STATUSES = new Set(["withdrawn", "rejected", "revised"]);
  * then, not by a later one: withdrawn in round 2, reinstated in 4 and withdrawn
  * again in 6 reads as withdrawn since 2 when viewing round 3.
  *
+ * A rejection still standing keeps the label through a later revision, which
+ * refines what is denied without accepting it ({@link revisedStatus}): the
+ * revision is on the card's previous-wording panel.
+ *
  * @param {REElement|RERelation} item
  * @param {number} [round] - The round being viewed. Defaults to the whole history.
  * @returns {{ type: string, round: number }|null} Null for an untouched item.
  */
 export function statusTag(item, round = Infinity) {
   let last = null;
+  let rejection = null;
   for (const ev of historyOf(item)) {
     if (ev.round > round) break;
     last = ev;
+    if (ev.type === "rejected") rejection = ev;
+    else if (ev.type !== "revised") rejection = null;
   }
+  if (rejection) return { type: "rejected", round: rejection.round };
   if (last) return { type: last.type, round: last.round };
   // Nothing recorded. A hand-written state may still carry a status that names
   // an event, so label it — just without a round to date it by. In playback the
@@ -329,16 +342,50 @@ export const ELEMENT_EDIT_FIELDS = ["type", "confidence", "origin", "text"];
 export const RELATION_EDIT_FIELDS = ["type", "explanation"];
 
 /**
- * Constructs a round log entry object.
+ * Constructs a log entry: one per step.
  *
- * @param {number} round    - Round number this entry documents.
- * @param {string} findings - Observation or reason for the change.
- * @param {string} decision - Short label for what was done (e.g. `"Added"`).
- * @param {string} changes  - Human-readable summary of the change.
+ * Each field says one thing. `changes` is the step, in the line every entry
+ * has and every reader is shown; `findings` is only what that line cannot
+ * say — what an import left out, what a merge fused, the simulation run — and
+ * empty for an ordinary edit; `decision` is the kind of entry. Entries used
+ * to restate their change as a sentence in `findings` and carry an `options`
+ * that was always empty; files from then keep both, and `logDetails` leaves
+ * the restatements unshown.
+ *
+ * @param {number} round      - The step this entry documents.
+ * @param {string} decision   - The kind of entry (e.g. `"Added"`).
+ * @param {string} changes    - The step, in one line.
+ * @param {string} [findings] - What the line does not say, if anything.
  * @returns {RELogEntry}
  */
-export function makeLogEntry(round, findings, decision, changes) {
-  return { round, findings, options: "", decision, changes };
+export function makeLogEntry(round, decision, changes, findings = "") {
+  return { round, findings, decision, changes };
+}
+
+/**
+ * The kinds whose `findings` say what their `changes` do not: an Argdown
+ * import (what it left out and how it read the map), a process merge (what
+ * was fused and dropped), a merge of two elements (which and why) and an
+ * applied simulation (the run, enough to repeat it). No other kind writes
+ * findings now; in files from before, every other entry's findings restate
+ * its change as a sentence, and are not shown.
+ */
+const DETAILED_DECISIONS = new Set([
+  "Imported",
+  "Merged",
+  "Merged elements",
+  "Applied rethon equilibrium",
+]);
+
+/**
+ * What a log entry records beyond its change, to show under it — or null.
+ *
+ * @param {{ decision?: string, findings?: string }} entry
+ * @returns {string|null}
+ */
+export function logDetails(entry) {
+  const findings = entry.findings?.trim();
+  return findings && DETAILED_DECISIONS.has(entry.decision) ? findings : null;
 }
 
 /** @import { REState } from '../types.js' */
@@ -512,6 +559,7 @@ export const ARGUMENT_RELATION_TYPES = new Set([
  *
  * A withdrawn element is reinstated first: premises may be withdrawn ones, and
  * a revision that left the withdrawal open would contradict its own status.
+ * A rejected one stays rejected ({@link revisedStatus}).
  *
  * @param {REElement} el
  * @param {string}    text
@@ -519,20 +567,84 @@ export const ARGUMENT_RELATION_TYPES = new Set([
  * @returns {REElement}
  */
 export function rewordElement(el, text, step) {
+  return reviseElement(el, { text, origin: withUserEdit(el.origin) }, step);
+}
+
+/**
+ * What a revision leaves an element as. Held, or withheld — a revision
+ * brings a withdrawn element back, the reader holding it otherwise than
+ * before — it is `revised`, reinstated first where it was withdrawn. **A
+ * rejected element stays rejected**: revising its wording or confidence
+ * refines what the reader denies, and takes nothing back. History folds it so
+ * already (`foldHistory`, and `status_at_step` in the backend): a revision
+ * marks only an active element revised.
+ *
+ * @param {REElement} el
+ * @returns {{ status: string, reinstates: boolean }}
+ */
+export function revisedStatus(el) {
+  if (el.status === "rejected")
+    return { status: "rejected", reinstates: false };
+  return { status: "revised", reinstates: isWithdrawnNow(el) };
+}
+
+/**
+ * An element revised at `step`: `fields` applied, the status `revised`, the
+ * step recorded, and a `revised` event — whatever was changed. A change of
+ * confidence is a revision as a rewording is: the element is held otherwise
+ * than it was.
+ *
+ * Only a change of wording records a previous wording, on the event and on
+ * the element. One that leaves it alone keeps the element's last previous
+ * wording, still the one it replaced, rather than putting up the current
+ * wording as though it were an old one.
+ *
+ * A withdrawn element is reinstated first, as {@link rewordElement} says. A
+ * rejected one stays rejected ({@link revisedStatus}).
+ *
+ * @param {REElement} el
+ * @param {Partial<REElement>} fields
+ * @param {number} step
+ * @returns {REElement}
+ */
+export function reviseElement(el, fields, step) {
+  const reworded = fields.text !== undefined && fields.text !== el.text;
+  const { status, reinstates } = revisedStatus(el);
   return {
     ...el,
-    text,
-    origin: withUserEdit(el.origin),
-    status: "revised",
-    previousText: el.text,
+    ...fields,
+    status,
+    ...(reworded && { previousText: el.text }),
     revisedRound: step,
     history: withEvent(
-      isWithdrawnNow(el)
+      reinstates
         ? { ...el, history: withEvent(el, { round: step, type: "reinstated" }) }
         : el,
-      { round: step, type: "revised", previousText: el.text },
+      {
+        round: step,
+        type: "revised",
+        ...(reworded && { previousText: el.text }),
+      },
     ),
   };
+}
+
+/**
+ * The step of the last revision, up to `round`, that changed the item's
+ * wording — which is what its previous wording is dated by. Later revisions
+ * may have changed something else.
+ *
+ * @param {REElement|RERelation} item
+ * @param {number} [round]
+ * @returns {number|undefined}
+ */
+export function lastRewordingRound(item, round = Infinity) {
+  let at;
+  for (const ev of historyOf(item)) {
+    if (ev.round > round) break;
+    if (ev.type === "revised" && ev[WORDING] !== undefined) at = ev.round;
+  }
+  return at;
 }
 
 /**

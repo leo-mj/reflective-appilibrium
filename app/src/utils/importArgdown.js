@@ -516,7 +516,17 @@ export function modelToState(
   const grouping = groups.length
     ? ` Grouped by heading: ${groups.map((g) => `"${g.label}"`).join(", ")}.`
     : "";
-  const changes = `${mode} Added ${elements.length} element${elements.length === 1 ? "" : "s"} and ${relations.length} relation${relations.length === 1 ? "" : "s"}.${grouping}${renamed.length ? ` Renamed: ${renamed.join(", ")}.` : ""}`;
+  const changes = `Imported from Argdown: ${elements.length} element${elements.length === 1 ? "" : "s"} and ${relations.length} relation${relations.length === 1 ? "" : "s"}.`;
+  // How the map was read, what was renamed and what was left out: what the
+  // line above cannot say.
+  const findings = [
+    mode,
+    grouping.trim(),
+    renamed.length ? `Renamed: ${renamed.join(", ")}.` : "",
+    ...notes,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return validateState({
     topic,
@@ -527,16 +537,7 @@ export function modelToState(
     coherence: { tensions: [], orphans: [], clusters: [] },
     ...(groups.length ? { groups } : {}),
     log: [
-      makeLogEntry(
-        1,
-        clip(
-          notes.length
-            ? `Imported from Argdown. ${notes.join(" ")}`
-            : "Imported from Argdown.",
-        ),
-        "Imported",
-        clip(changes),
-      ),
+      makeLogEntry(1, "Imported", clip(changes), clip(findings)),
     ],
   });
 }

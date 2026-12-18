@@ -146,9 +146,13 @@ export function GroupChips({
   onEdit,
   onUngroup,
 }) {
-  const anchors = chipAnchors({ hulls, groupNodes, positions, pan, zoom }).filter(
-    ({ group }) => group.id === selectedId,
-  );
+  const anchors = chipAnchors({
+    hulls,
+    groupNodes,
+    positions,
+    pan,
+    zoom,
+  }).filter(({ group }) => group.id === selectedId);
   if (!anchors.length) return null;
 
   return (

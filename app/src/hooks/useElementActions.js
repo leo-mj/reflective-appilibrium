@@ -8,12 +8,13 @@ import { useState } from "react";
 import {
   ELEMENT_EDIT_FIELDS,
   rewordElement,
+  reviseElement,
   nextElementId,
   makeDiff,
   editChanges,
   makeLogEntry,
   historyOf,
-  isWithdrawnNow,
+  revisedStatus,
   withEvent,
   withUserEdit,
 } from "../utils/stateUtils.js";
@@ -50,6 +51,7 @@ export function useElementActions({
 }) {
   const [editingEl, setEditingEl] = useState(null);
   const [withdrawingId, setWithdrawingId] = useState(null);
+  const [rejectingId, setRejectingId] = useState(null);
 
   /**
    * Opens the revise modal on an element.
@@ -77,16 +79,24 @@ export function useElementActions({
     const { withdrawnRound, reinstatedRound, withdrawals, reason, ...oldElBase } =
       oldEl;
     // Revising a withdrawn element brings it back, so record that too rather
-    // than silently dropping the withdrawal as the legacy fields did.
+    // than silently dropping the withdrawal as the legacy fields did. A
+    // rejected one stays rejected (`revisedStatus`).
+    const textChanged = formData.text !== oldEl.text;
+    const { status, reinstates } = revisedStatus(oldEl);
+    // A previous wording only where the wording changed (`reviseElement`):
+    // confidence alone is a revision, but replaced no wording.
     const history = [
       ...historyOf(oldEl),
-      ...(isWithdrawnNow(oldEl) ? [{ round: newRound, type: "reinstated" }] : []),
-      { round: newRound, type: "revised", previousText: oldEl.text },
+      ...(reinstates ? [{ round: newRound, type: "reinstated" }] : []),
+      {
+        round: newRound,
+        type: "revised",
+        ...(textChanged && { previousText: oldEl.text }),
+      },
     ];
     // If the text actually changed and the user didn't touch the Origin
     // field themselves, mark an LLM-authored origin as also user-edited
     // rather than silently keeping "llm" for text the user rewrote.
-    const textChanged = formData.text !== oldEl.text;
     const originTouchedByUser = formData.origin !== oldEl.origin;
     const origin =
       textChanged && !originTouchedByUser
@@ -96,8 +106,10 @@ export function useElementActions({
       ...oldElBase,
       ...formData,
       origin,
-      status: "revised",
-      previousText: oldEl.text,
+      status,
+      // A rejection still stands, and its reason with it.
+      ...(status === "rejected" && reason !== undefined && { reason }),
+      ...(textChanged && { previousText: oldEl.text }),
       revisedRound: newRound,
       history,
     };
@@ -108,12 +120,7 @@ export function useElementActions({
       elements: prev.elements.map((e) => (e.id === oldEl.id ? newEl : e)),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          `${oldEl.id} was edited by the user.`,
-          "Changes applied",
-          editChanges(oldEl.id, diffs),
-        ),
+        makeLogEntry(newRound, "Revised", editChanges(oldEl.id, diffs)),
       ],
     }));
     setEditingEl(null);
@@ -128,6 +135,9 @@ export function useElementActions({
    * a new one. Records the same bookkeeping as `handleEditSave` — previousText,
    * revisedRound, and a user-edited origin — so a rewording reached this way is
    * indistinguishable in the history from one made in the editor.
+   *
+   * The text panel uses it too, for a statement reworded by clicking into it:
+   * one step, one log entry, one undo, as a rewording in the dialog is.
    *
    * @param {string} elementId
    * @param {string} newText
@@ -146,9 +156,42 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId} was reworded by the user while accepting an argument.`,
-          "Changes applied",
+          "Revised",
           editChanges(elementId, makeDiff(["text"], oldEl, { text: newText })),
+        ),
+      ],
+    }));
+  };
+
+  /**
+   * Sets an element's confidence from its card: one step, one log entry, one
+   * undo. **A revision**, as in the Revise dialog: the element is held
+   * otherwise than it was, so it is marked revised, with a `revised` event —
+   * one without a previous wording, since none was replaced
+   * (`reviseElement`). A withdrawn element is reinstated, as by any revision.
+   *
+   * @param {string} elementId
+   * @param {number} confidence
+   */
+  const handleSetConfidence = (elementId, confidence) => {
+    const oldEl = state.elements.find((e) => e.id === elementId);
+    if (!oldEl || oldEl.confidence === confidence) return;
+    const newRound = state.round + 1;
+    mutate((prev) => ({
+      ...prev,
+      round: newRound,
+      elements: prev.elements.map((e) =>
+        e.id === elementId ? reviseElement(e, { confidence }, newRound) : e,
+      ),
+      log: [
+        ...prev.log,
+        makeLogEntry(
+          newRound,
+          "Revised",
+          editChanges(
+            elementId,
+            makeDiff(["confidence"], oldEl, { confidence }),
+          ),
         ),
       ],
     }));
@@ -158,7 +201,16 @@ export function useElementActions({
     setWithdrawingId(elementId);
   };
 
-  const handleWithdrawConfirm = (elementId, reason) => {
+  /**
+   * Sets an element aside, as one step: withdrawn — held neither way, which
+   * its card calls Withhold — or rejected, held false. Either from any other
+   * state, each with the reason its dialog asked for.
+   *
+   * @param {string} elementId
+   * @param {string} [reason]
+   * @param {"withdrawn"|"rejected"} status
+   */
+  const setAsideElement = (elementId, reason, status) => {
     const newRound = state.round + 1;
     mutate((prev) => ({
       ...prev,
@@ -167,8 +219,12 @@ export function useElementActions({
         e.id === elementId
           ? {
               ...e,
-              status: "withdrawn",
-              history: withEvent(e, { round: newRound, type: "withdrawn", reason: reason ?? "" }),
+              status,
+              history: withEvent(e, {
+                round: newRound,
+                type: status,
+                reason: reason ?? "",
+              }),
               reason: reason ?? "",
               previousText: undefined,
               revisedRound: undefined,
@@ -179,14 +235,28 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `${elementId} was withdrawn by the user.`,
-          "Withdrawn",
-          `${elementId}: status → withdrawn`,
+          status === "rejected" ? "Rejected" : "Withdrawn",
+          `${elementId} ${status}`,
         ),
       ],
     }));
-    setWithdrawingId(null);
     if (selected === elementId) setSelected(null);
+  };
+
+  const handleWithdrawConfirm = (elementId, reason) => {
+    setAsideElement(elementId, reason, "withdrawn");
+    setWithdrawingId(null);
+  };
+
+  /** Opens the reason dialog for rejecting an element on the board. */
+  const handleRejectRequest = (elementId) => {
+    setRejectingId(elementId);
+  };
+
+  /** Rejects an element on the board: held false, its negation held. */
+  const handleRejectConfirm = (elementId, reason) => {
+    setAsideElement(elementId, reason, "rejected");
+    setRejectingId(null);
   };
 
   const handleAddElement = (formData) => {
@@ -201,7 +271,7 @@ export function useElementActions({
       ],
       log: [
         ...prev.log,
-        makeLogEntry(newRound, `${newId} was added by the user.`, "Added", `${newId} added`),
+        makeLogEntry(newRound, "Added", `${newId} added`),
       ],
     }));
     setSelected(null);
@@ -225,7 +295,6 @@ export function useElementActions({
     const el = state.elements.find((e) => e.id === elementId);
     if (!el || !["withdrawn", "rejected"].includes(el.status)) return;
     const newRound = state.round + 1;
-    const wasRejected = el.status === "rejected";
     mutate((prev) => ({
       ...prev,
       round: newRound,
@@ -241,47 +310,66 @@ export function useElementActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          `${elementId} was ${wasRejected ? "rejected" : "withdrawn"} earlier and has been reinstated by the user.`,
-          "Reinstated",
-          `${elementId}: status → active`,
-        ),
+        makeLogEntry(newRound, "Reinstated", `${elementId} reinstated`),
       ],
     }));
   };
 
-  const handleRejectElements = (formDatas) => {
+  /**
+   * Adds suggestions the reader did not accept, as one step: **rejected**,
+   * holding their negation — what rethon, the scores and the simulation read a
+   * rejected element as — or **withheld**, on the board but uncommitted either
+   * way, which is what a withdrawn element is to all three. Both are
+   * commitments the reader can change later, so both are steps; declining a
+   * suggestion used to take none, when "rejected" only recorded that it had
+   * been offered.
+   *
+   * @param {Object[]} formDatas
+   * @param {"rejected"|"withdrawn"} status
+   */
+  const addUnaccepted = (formDatas, status) => {
+    if (!formDatas.length) return;
+    const newRound = state.round + 1;
+    const rejecting = status === "rejected";
     mutate((prev) => {
       let running = prev.elements;
       const newEls = formDatas.map((fd) => {
         const id = nextElementId(running, fd.type);
         const el = {
           id,
-          status: "rejected",
-          addedRound: prev.round,
-          rejectedRound: prev.round,
-          history: [{ round: prev.round, type: "rejected" }],
+          status,
+          addedRound: newRound,
+          ...(rejecting && { rejectedRound: newRound }),
+          history: [{ round: newRound, type: status }],
           ...fd,
         };
         running = [...running, el];
         return el;
       });
+      const verb = rejecting ? "rejected" : "withheld";
       return {
         ...prev,
+        round: newRound,
         elements: [...prev.elements, ...newEls],
         log: [
           ...prev.log,
           makeLogEntry(
-            prev.round,
-            `${formDatas.length} suggestion${formDatas.length !== 1 ? "s" : ""} rejected.`,
-            "Rejected",
-            formDatas.map((fd) => fd.text).join("; "),
+            newRound,
+            rejecting ? "Rejected" : "Withheld",
+            newEls.map((e) => `${e.id} added as ${verb}: ${e.text}`).join("; "),
           ),
         ],
       };
     });
   };
+
+  /** Suggestions the reader holds false: added as rejected. */
+  const handleRejectElements = (formDatas) =>
+    addUnaccepted(formDatas, "rejected");
+
+  /** Suggestions the reader neither accepts nor rejects: added as withdrawn. */
+  const handleWithholdElements = (formDatas) =>
+    addUnaccepted(formDatas, "withdrawn");
 
   /**
    * Takes up a simulated position, as one step: withdraws, takes up again and
@@ -333,15 +421,17 @@ export function useElementActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          run ? `Rethon simulation applied (${describeRun(run)}).` : "Rethon simulation applied.",
           "Applied rethon equilibrium",
-          [
-            withdraw.length && `Withdrawn: ${withdraw.join(", ")}`,
-            takeUp.length && `Taken up again: ${takeUp.join(", ")}`,
-            reject.length && `Rejected: ${reject.join(", ")}`,
-          ]
-            .filter(Boolean)
-            .join(". "),
+          `Rethon equilibrium applied: ${
+            [
+              withdraw.length && `${withdraw.join(", ")} withdrawn`,
+              takeUp.length && `${takeUp.join(", ")} taken up again`,
+              reject.length && `${reject.join(", ")} rejected`,
+            ]
+              .filter(Boolean)
+              .join("; ") || "nothing changed"
+          }`,
+          run ? `Simulation run: ${describeRun(run)}.` : "",
         ),
       ],
     }));
@@ -352,14 +442,20 @@ export function useElementActions({
     setEditingEl,
     withdrawingId,
     setWithdrawingId,
+    rejectingId,
+    setRejectingId,
     handleEditRequest,
     handleEditSave,
     handleReviseElementText,
+    handleSetConfidence,
     handleWithdrawRequest,
     handleWithdrawConfirm,
+    handleRejectRequest,
+    handleRejectConfirm,
     handleReinstateElement,
     handleAddElement,
     handleRejectElements,
+    handleWithholdElements,
     handleApplyRethonEquilibrium,
   };
 }

@@ -23,23 +23,17 @@ import {
   makeLogEntry,
 } from "../utils/stateUtils.js";
 
-/** What happened to an item at one of its history events, as the handlers log it. */
-function eventEntry(what, item, event) {
+/**
+ * What happened to an item at one of its history events, as the handlers log
+ * it. A relation is named with its type, except in a revision, which may
+ * change the type and names it by its ends.
+ */
+function eventEntry(what, item, event, revisedWhat = what) {
   switch (event.type) {
     case "withdrawn":
-      return makeLogEntry(
-        event.round,
-        `${what} was withdrawn by the user.`,
-        "Withdrawn",
-        `${what}: status → withdrawn`,
-      );
+      return makeLogEntry(event.round, "Withdrawn", `${what} withdrawn`);
     case "reinstated":
-      return makeLogEntry(
-        event.round,
-        `${what} was withdrawn earlier and has been reinstated by the user.`,
-        "Reinstated",
-        `${what}: status → active`,
-      );
+      return makeLogEntry(event.round, "Reinstated", `${what} reinstated`);
     case "revised": {
       // An element is revised in its wording, a relation in its explanation.
       const field = "text" in item ? "text" : "explanation";
@@ -47,9 +41,8 @@ function eventEntry(what, item, event) {
       const before = event.previousText ?? item.previousText;
       return makeLogEntry(
         event.round,
-        `${what} was edited by the user.`,
-        "Changes applied",
-        editChanges(what, [`${field}: ${before} → ${now}`]),
+        "Revised",
+        editChanges(revisedWhat, [`${field}: ${before} → ${now}`]),
       );
     }
     default:
@@ -59,14 +52,14 @@ function eventEntry(what, item, event) {
 
 /**
  * @param {{ elements: Object[], relations: Object[] }} process
- * @returns {Array<{ round: number, findings: string, options: string, decision: string, changes: string }>}
+ * @returns {Array<{ round: number, findings: string, decision: string, changes: string }>}
  */
 export function sampleLog({ elements, relations }) {
   const entries = [];
 
   for (const e of elements) {
     entries.push(
-      makeLogEntry(e.addedRound, `${e.id} was added by the user.`, "Added", `${e.id} added`),
+      makeLogEntry(e.addedRound, "Added", `${e.id} added`),
     );
     for (const event of historyOf(e)) entries.push(eventEntry(e.id, e, event));
   }
@@ -81,25 +74,22 @@ export function sampleLog({ elements, relations }) {
       continue;
     }
     entries.push(
-      makeLogEntry(
-        r.addedRound,
-        `Relation ${r.from} → ${r.to} was added by the user.`,
-        "Added",
-        `${r.from} → ${r.to} (${r.type}) added`,
-      ),
+      makeLogEntry(r.addedRound, "Added", `${r.from} → ${r.to} (${r.type}) added`),
     );
     for (const event of historyOf(r))
-      entries.push(eventEntry(`Relation ${r.from} → ${r.to}`, r, event));
+      entries.push(
+        eventEntry(
+          `${r.from} → ${r.to} (${r.type})`,
+          r,
+          event,
+          `Relation ${r.from} → ${r.to}`,
+        ),
+      );
   }
   for (const rels of argumentsById.values()) {
     const arrow = `${rels.map((r) => r.from).join(", ")} → ${rels[0].to}`;
     entries.push(
-      makeLogEntry(
-        rels[0].addedRound,
-        `Argument ${arrow} was added by the user.`,
-        "Added",
-        `${arrow} (${rels[0].type}) added`,
-      ),
+      makeLogEntry(rels[0].addedRound, "Added", `${arrow} (${rels[0].type}) added`),
     );
   }
 

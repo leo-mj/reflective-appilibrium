@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { gotoHome } from "./helpers.js";
+import { gotoHome, smallestId } from "./helpers.js";
 import { buildTourSections } from "../src/components/tour/tourSections.js";
 import { TOUR_Z } from "../src/components/tour/tourZ.js";
 
@@ -88,6 +88,13 @@ test.describe("The guided tour", () => {
     expect(read.at(-1)).toBe("done");
     expect(new Set(read).size).toBe(read.length);
     expect(ringed).toBeGreaterThan(8);
+
+    // The last section frames the whole graph. On a phone it keeps to the
+    // opening fit's floor, so the reader leaves with ids still legible; it
+    // used to fit everything, at about 6px an id (#50).
+    if (isMobile) {
+      await expect.poll(() => smallestId(page)).toBeGreaterThanOrEqual(9.9);
+    }
   });
 });
 

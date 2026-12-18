@@ -84,7 +84,12 @@ export function resolveEdge(relation, positions, elementById) {
  * @param {RERelation[]} [groupRels]  - Sibling relations for a joint argument; defaults to `[relation]`.
  * @returns {{ isWithdrawn: boolean, opacity: number, transition: string }}
  */
-export function historyEdgeVisuals(relation, wIds, snappedRound, groupRels = null) {
+export function historyEdgeVisuals(
+  relation,
+  wIds,
+  snappedRound,
+  groupRels = null,
+) {
   const edges = groupRels ?? [relation];
   // Either endpoint being gone takes the edge with it, and the relation can also
   // have been withdrawn on its own while both endpoints stayed in play.
@@ -114,7 +119,13 @@ export function historyEdgeVisuals(relation, wIds, snappedRound, groupRels = nul
  * @param {RERelation[]}                  [groupRels]      - Sibling relations for a joint argument; defaults to `[relation]`.
  * @returns {{ isWithdrawn: boolean, isRejected: boolean, opacity: number, strokeWidth: number, transition: string, hitArea: boolean }}
  */
-export function graphEdgeVisuals(relation, wIds, dimEdge, selectedRelGroup, groupRels = null) {
+export function graphEdgeVisuals(
+  relation,
+  wIds,
+  dimEdge,
+  selectedRelGroup,
+  groupRels = null,
+) {
   const edges = groupRels ?? [relation];
   const isWithdrawn = edges.some(
     (r) => wIds.has(r.from) || wIds.has(r.to) || r.status === "withdrawn",
@@ -125,7 +136,11 @@ export function graphEdgeVisuals(relation, wIds, dimEdge, selectedRelGroup, grou
     isWithdrawn,
     isRejected,
     opacity: dimEdge(relation) ? baseOpacity * 0.12 : baseOpacity,
-    strokeWidth: selectedRelGroup?.has(relation) ? 3.5 : dimEdge(relation) ? 1.5 : 2,
+    strokeWidth: selectedRelGroup?.has(relation)
+      ? 3.5
+      : dimEdge(relation)
+        ? 1.5
+        : 2,
     transition: TRANSITION,
     hitArea: true,
   };
@@ -184,7 +199,15 @@ export function historyNodeVisuals(element, wIds, newIds, snappedRound) {
  *   elsewhere applies, and `fade` the withdrawn or rejected state, which the
  *   card applies to its badge and outline and not to its wording.
  */
-export function graphNodeVisuals(element, wIds, dimNode, selected, ctrlFirst, recentlyAdded, preview) {
+export function graphNodeVisuals(
+  element,
+  wIds,
+  dimNode,
+  selected,
+  ctrlFirst,
+  recentlyAdded,
+  preview,
+) {
   const isWithdrawn = wIds.has(element.id);
   const isPreviewTakenUp = preview?.takenUp?.has(element.id) ?? false;
   // Taken up from rejected too, so the rejected fade goes with it.
@@ -311,7 +334,11 @@ export function renderJointArgument(
     centX,
     centY,
     conclusionPos,
-    boundaryDistance(conclusionEl, centX - conclusionPos.x, centY - conclusionPos.y),
+    boundaryDistance(
+      conclusionEl,
+      centX - conclusionPos.x,
+      centY - conclusionPos.y,
+    ),
   );
   // Where the conclusion's border lies on the way in from the junction.
   const tr = boundaryDistance(
@@ -321,31 +348,46 @@ export function renderJointArgument(
   );
 
   // Conclusion arrow geometry
-  const adx = conclusionPos.x - jx, ady = conclusionPos.y - jy;
+  const adx = conclusionPos.x - jx,
+    ady = conclusionPos.y - jy;
   const adist = Math.hypot(adx, ady) || 1;
-  const aux = adx / adist, auy = ady / adist;
+  const aux = adx / adist,
+    auy = ady / adist;
   const tipX = conclusionPos.x - aux * tr;
   const tipY = conclusionPos.y - auy * tr;
-  const bx = tipX - aux * 10, by = tipY - auy * 10;
-  const aperpX = -auy, aperpY = aux;
+  const bx = tipX - aux * 10,
+    by = tipY - auy * 10;
+  const aperpX = -auy,
+    aperpY = aux;
 
   return (
     <g opacity={opacity} style={{ transition }}>
       {premises.map(({ r, el, pos }) => {
-        const dx = jx - pos.x, dy = jy - pos.y;
+        const dx = jx - pos.x,
+          dy = jy - pos.y;
         const sr = boundaryDistance(el, dx, dy);
         const dist = Math.hypot(dx, dy) || 1;
         return (
           <line
             key={r.from}
-            x1={pos.x + (dx / dist) * sr} y1={pos.y + (dy / dist) * sr}
-            x2={jx} y2={jy}
-            stroke={color} strokeWidth={strokeWidth}
+            x1={pos.x + (dx / dist) * sr}
+            y1={pos.y + (dy / dist) * sr}
+            x2={jx}
+            y2={jy}
+            stroke={color}
+            strokeWidth={strokeWidth}
           />
         );
       })}
       <circle cx={jx} cy={jy} r={4} fill={color} />
-      <line x1={jx} y1={jy} x2={bx} y2={by} stroke={color} strokeWidth={strokeWidth} />
+      <line
+        x1={jx}
+        y1={jy}
+        x2={bx}
+        y2={by}
+        stroke={color}
+        strokeWidth={strokeWidth}
+      />
       <polygon
         points={`${tipX},${tipY} ${bx + aperpX * 5},${by + aperpY * 5} ${bx - aperpX * 5},${by - aperpY * 5}`}
         fill={color}
@@ -364,7 +406,13 @@ export function renderJointArgument(
  * @param {Object}      visuals   - Output of `historyEdgeVisuals` or `graphEdgeVisuals`.
  * @returns {React.ReactElement|null}
  */
-export function renderEdge(relation, positions, elementById, visuals, parallelOffset = 0) {
+export function renderEdge(
+  relation,
+  positions,
+  elementById,
+  visuals,
+  parallelOffset = 0,
+) {
   const resolved = resolveEdge(relation, positions, elementById);
   if (!resolved) return null;
   const { sourcePos, targetPos, sourceEl, targetEl } = resolved;

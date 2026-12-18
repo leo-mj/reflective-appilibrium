@@ -42,10 +42,25 @@ export function Legend({
   // is drawn in the high-contrast one is worse than no legend.
   const palette = usePalette();
   const items = [
-    { label: "Judgment", shape: "judgment-gradient", ramp: palette.judgment, key: "J" },
-    { label: "Principle", shape: "roundrect", color: palette.principle.high, key: "P" },
+    {
+      label: "Judgment",
+      shape: "judgment-gradient",
+      ramp: palette.judgment,
+      key: "J",
+    },
+    {
+      label: "Principle",
+      shape: "roundrect",
+      color: palette.principle.high,
+      key: "P",
+    },
     { label: "Theory", shape: "diamond", color: palette.theory.high, key: "T" },
-    { label: "Withdrawn", shape: "circle", color: C.withdrawn, key: "withdrawn" },
+    {
+      label: "Withdrawn",
+      shape: "circle",
+      color: C.withdrawn,
+      key: "withdrawn",
+    },
     { label: "Rejected", shape: "circle", color: C.rejected, key: "rejected" },
   ];
   // Lines follow the palette too, for the same reason: high-contrast mode
@@ -53,15 +68,52 @@ export function Legend({
   // telling the reader something the canvas is not doing.
   const e = palette.edges;
   const lines = [
-    ...(!hideNonEntailsRels ? [
-      { label: RELATION_LABELS.supports, color: e.supports, dash: "", key: "supports" },
-      { label: RELATION_LABELS.conflicts, color: e.conflicts, dash: "8,4", key: "conflicts" },
-      { label: RELATION_LABELS.undermines, color: e.undermines, dash: "4,4", key: "undermines" },
-    ] : []),
-    { label: RELATION_LABELS.entails, color: e.entails, dash: "", key: "entails" },
-    { label: RELATION_LABELS.jointly_entails, color: e.jointly_entails, dash: "", key: "jointly_entails" },
-    { label: RELATION_LABELS.precludes, color: e.precludes, dash: "", key: "precludes" },
-    { label: RELATION_LABELS.jointly_precludes, color: e.jointly_precludes, dash: "", key: "jointly_precludes" },
+    ...(!hideNonEntailsRels
+      ? [
+          {
+            label: RELATION_LABELS.supports,
+            color: e.supports,
+            dash: "",
+            key: "supports",
+          },
+          {
+            label: RELATION_LABELS.conflicts,
+            color: e.conflicts,
+            dash: "8,4",
+            key: "conflicts",
+          },
+          {
+            label: RELATION_LABELS.undermines,
+            color: e.undermines,
+            dash: "4,4",
+            key: "undermines",
+          },
+        ]
+      : []),
+    {
+      label: RELATION_LABELS.entails,
+      color: e.entails,
+      dash: "",
+      key: "entails",
+    },
+    {
+      label: RELATION_LABELS.jointly_entails,
+      color: e.jointly_entails,
+      dash: "",
+      key: "jointly_entails",
+    },
+    {
+      label: RELATION_LABELS.precludes,
+      color: e.precludes,
+      dash: "",
+      key: "precludes",
+    },
+    {
+      label: RELATION_LABELS.jointly_precludes,
+      color: e.jointly_precludes,
+      dash: "",
+      key: "jointly_precludes",
+    },
   ];
 
   const hidden = (key) => hiddenLegendKeys?.has(key) ?? false;
@@ -164,7 +216,9 @@ export function Legend({
                 x2={17}
                 y2={5}
                 stroke={l.color}
-                strokeWidth={l.key === "entails" || l.key === "precludes" ? 3 : 2}
+                strokeWidth={
+                  l.key === "entails" || l.key === "precludes" ? 3 : 2
+                }
                 strokeDasharray={l.dash}
               />
               {l.key === "entails" || l.key === "precludes" ? (

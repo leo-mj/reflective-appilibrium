@@ -26,13 +26,19 @@ export function TopicLabel({ topic, style, wrap = false }) {
           if (e.pointerType === "touch") setOpen((s) => !s);
         },
       };
+  // Spans drawn as blocks rather than divs: the wide header puts the topic in
+  // its `h1`, which may hold only phrasing content.
   return (
-    <div style={{ position: "relative", minWidth: 0, ...style }} {...hover}>
-      <div
+    <span
+      style={{ display: "block", position: "relative", minWidth: 0, ...style }}
+      {...hover}
+    >
+      <span
         style={
           wrap
-            ? { overflowWrap: "anywhere" }
+            ? { display: "block", overflowWrap: "anywhere" }
             : {
+                display: "block",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -40,10 +46,14 @@ export function TopicLabel({ topic, style, wrap = false }) {
         }
       >
         {topic}
-      </div>
+      </span>
       {open && (
-        <div
+        // The topic again, for the eye only: a screen reader has it whole
+        // already, and inside a heading it would be read out twice.
+        <span
+          aria-hidden="true"
           style={{
+            display: "block",
             position: "absolute",
             top: "100%",
             left: 0,
@@ -54,6 +64,8 @@ export function TopicLabel({ topic, style, wrap = false }) {
             borderRadius: 6,
             padding: "8px 12px",
             fontSize: 12,
+            // Not the heading's weight it sits in.
+            fontWeight: "normal",
             color: C.text,
             whiteSpace: "normal",
             maxWidth: 320,
@@ -62,8 +74,8 @@ export function TopicLabel({ topic, style, wrap = false }) {
           }}
         >
           {topic}
-        </div>
+        </span>
       )}
-    </div>
+    </span>
   );
 }

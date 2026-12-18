@@ -88,6 +88,45 @@
   background: var(--c-dim);
 }
 
+/* The text panel's list (TextTab). Thin, as the log's above, and faded out
+   until the pointer is over the list: a bar standing beside the cards the
+   whole time is furniture, and the list scrolls by wheel and trackpad without
+   it. Faded rather than hidden, so it keeps its width and the cards do not
+   move when it appears.
+
+   Two mechanisms, since no one of them reaches every engine: the standard
+   properties (Chrome, Edge, Firefox — which then ignore the -webkit- rules)
+   and the -webkit- pseudo-elements, for Safari. */
+.text-panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+.text-panel-scroll:hover {
+  scrollbar-color: var(--c-border) transparent;
+}
+.text-panel-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.text-panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.text-panel-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+.text-panel-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--c-border);
+}
+.text-panel-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--c-dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-panel-scroll {
+    transition: none;
+  }
+}
+
 body {
   margin: 0;
   background: var(--c-bg);
@@ -201,6 +240,141 @@ body {
   }
 }
 
+/* A text card's actions (.card-actions, inside .text-card).
+
+   Shown under the pointer, which is what they are pressed with, and faded
+   out on the rest, so a list of cards reads as a list of claims rather than
+   a column of identical buttons. Not on a card just for being selected or
+   having the keyboard's focus: a reader going down the list by keyboard
+   rewords with Enter, and does not need the icons drawn on every card they
+   pass. They stay in the Tab order of the card the keyboard is on, so a
+   reader can still Tab to them, and `.card-actions:focus-within` brings them
+   back as Tab lands on one. Faded rather than removed, so nothing moves when
+   they appear. The graph's pinned card ([data-card-alone]) shows them
+   always: it is opened to act on one element, and is no list.
+
+   A screen without hover shows them always: a finger has nothing to reveal
+   them with but a tap, and a tap is already a press. */
+.text-card .card-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.text-card:hover .card-actions,
+.text-card .card-actions:focus-within,
+.text-card[data-card-alone] .card-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .text-card .card-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-card .card-actions {
+    transition: none;
+  }
+}
+
+/* An element's Withdraw or Reinstate on its own line of an argument's or a
+   relation's card (`LineAction`): only on the line under the pointer, or
+   with the focus in it, where the card's actions show on the whole card —
+   every line's at once was a column of buttons. Faded, so nothing moves;
+   always shown where there is no hover, as the card's are. Not while the
+   card is being revised: the editor has taken the lines' place. */
+.text-card .line-actions {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.text-card .card-sentence:hover .line-actions,
+.text-card .card-sentence:focus-within .line-actions,
+.text-card .sentence-id:hover + .card-sentence .line-actions,
+.text-card .sentence-id:focus-visible + .card-sentence .line-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .text-card .line-actions {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .text-card .line-actions {
+    transition: none;
+  }
+}
+/* A sentence's id goes to the element's card: a link's underline on hover. */
+.sentence-id:hover {
+  text-decoration: underline;
+}
+
+/* A statement that can be reworded by clicking into it (`Statement` in
+   TextTabCards.jsx): a text cursor, and the line under the pointer tinted the
+   way a field is, so the click reads as going into the wording. While it is
+   being edited the actions stand aside — they cover the end of the first line,
+   which is where the caret often is. */
+.card-statement[data-editable] {
+  cursor: text;
+  border-radius: 4px;
+  transition: background 0.12s ease;
+}
+.card-statement[data-editable]:hover {
+  background: color-mix(in srgb, var(--c-border) 45%, transparent);
+}
+.text-card[data-editing] .card-actions {
+  visibility: hidden;
+}
+/* "Add an explanation", where there is none: only on the card under the
+   pointer or selected, as the actions are. Taken out of the layout rather
+   than faded, so a card without an explanation is no taller than before —
+   the card grows by the line while it is hovered. Not on the card the
+   keyboard is on: the arrows would grow and shrink every card they passed,
+   and Enter opens the field without it. Always shown where there is no
+   hover, as the actions are, or a finger could never reach it. */
+.text-card:not(:hover):not([data-selected]) .card-statement[data-empty] {
+  display: none;
+}
+
+/* The card the keyboard is on (`cardFocus.js`) is marked as a selected card
+   is: a ring standing 2px off its badge — on a relation or argument card,
+   off the row's select button — in that button's own colour
+   (`--select-ring`, set where it is drawn). One look for "this card": the
+   focus needs a mark of its own only while the arrows are on a card other
+   than the selected one, and the selected one is told apart there by its
+   place, heading the list with its details open. An outline takes no room,
+   so nothing on the card moves.
+
+   A frame round the card could not be fitted to the element card's type
+   bar, which runs from the card's top edge to the rule while a frame needs
+   room above the badge; and a tint read as selected text.
+
+   `!important` because the row's select button sets its outline inline.
+
+   Only for the keyboard: a click into a card focuses it too, and needs no
+   mark to say where it landed. */
+.text-card:focus {
+  outline: none;
+}
+.text-card:focus-visible [data-card-select],
+.text-card:focus-visible [data-card-mark] {
+  outline: 2px solid var(--select-ring, var(--c-text)) !important;
+  outline-offset: 2px;
+}
+/* A coherence finding is one line with no badge to ring, and no type bar for
+   a ring round it to miss: the mark goes round the line. */
+.text-card.finding-card:focus-visible {
+  outline: 2px solid var(--c-text);
+  outline-offset: 2px;
+}
+@media (hover: none) {
+  .text-card .card-statement[data-empty] {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-statement[data-editable] {
+    transition: none;
+  }
+}
+
 /* Tap targets.
 
    A thumb needs more room than a mouse pointer, so the panel's small inline
@@ -225,4 +399,19 @@ body {
   .tap-target-sm {
     min-height: 30px;
   }
+}
+
+/* Heard, not seen: the live region (`LiveRegion`). Kept in the layout as a
+   1px box rather than `display: none`, which takes it from screen readers
+   too. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

@@ -288,6 +288,13 @@ const TOO_FEW = "Add two elements first";
 /**
  * Whether a relation can be added, and if not, what to say about it.
  *
+ * An end not yet picked is not complained about, as in the argument tab: the
+ * empty picker shows what is missing. Two empty ends used to read as the same
+ * end, so a form opened before the board had two elements said "From ≠ To".
+ *
+ * The same relation may be added again: one statement can support another in
+ * more than one way, each with its own explanation.
+ *
  * @param {{from: string, to: string}} form
  * @param {number} elementCount - How many elements the pickers offer.
  * @returns {{valid: boolean, complaint: string|null}}
@@ -295,6 +302,7 @@ const TOO_FEW = "Add two elements first";
 export function checkRelation({ from, to }, elementCount) {
   const valid = !!from && !!to && from !== to;
   if (elementCount < 2) return { valid, complaint: TOO_FEW };
+  if (!from || !to) return { valid, complaint: null };
   return { valid, complaint: from === to ? "From ≠ To" : null };
 }
 

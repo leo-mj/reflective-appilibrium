@@ -2,7 +2,7 @@
 Reflective Appilibrium — FastAPI backend (V2, local).
 
 Start with:
-    uvicorn backend.main:app --reload
+    uvicorn backend.main:app --reload --reload-exclude "$PWD/backend/.venv"
 
 Interactive docs at http://localhost:8000/docs
 """

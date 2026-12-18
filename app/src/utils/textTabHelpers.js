@@ -35,6 +35,44 @@ export function buildPrincipleCovers(principles, relations, visIds, elements) {
 }
 
 /**
+ * Whether the text panel lists an element, given what the legend hides.
+ * `possible` elements — offered, never affirmed — are never listed.
+ *
+ * @param {REElement}        el
+ * @param {Set<string>|null} [hiddenLegendKeys]
+ * @returns {boolean}
+ */
+export function visibleInPanel(el, hiddenLegendKeys) {
+  if (el.status === "possible") return false;
+  if (el.status === "withdrawn") return !hiddenLegendKeys?.has("withdrawn");
+  if (el.status === "rejected") return !hiddenLegendKeys?.has("rejected");
+  if (el.type === "judgment") return !hiddenLegendKeys?.has("J");
+  if (el.type === "principle") return !hiddenLegendKeys?.has("P");
+  if (el.type === "theory") return !hiddenLegendKeys?.has("T");
+  return true;
+}
+
+/**
+ * Which judgments each listed principle covers, as an element card's "Covers"
+ * field shows it: among the elements the legend leaves visible.
+ *
+ * @param {import('../types.js').REState} state
+ * @param {Set<string>|null}              [hiddenLegendKeys]
+ * @returns {Object.<string, string[]>}
+ */
+export function panelCovers(state, hiddenLegendKeys) {
+  const visible = state.elements.filter((e) =>
+    visibleInPanel(e, hiddenLegendKeys),
+  );
+  return buildPrincipleCovers(
+    visible.filter((e) => e.type === "principle"),
+    state.relations,
+    new Set(visible.map((e) => e.id)),
+    state.elements,
+  );
+}
+
+/**
  * Returns true when an element's id, text, or type contains the query string.
  *
  * @param {REElement} el
@@ -93,4 +131,3 @@ export function searchFinds(drawn, query, elementById) {
       .map((e) => e.id),
   );
 }
-

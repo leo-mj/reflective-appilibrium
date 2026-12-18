@@ -81,8 +81,8 @@ title: Lying and harm
     expect(entry.findings).toContain(
       "1 statement without #judgment, #principle or #theory was read as a judgment",
     );
-    expect(entry.changes).toContain("[Kant] → P1");
-    expect(entry.changes).toContain("[Murderer] → J1");
+    expect(entry.findings).toContain("[Kant] → P1");
+    expect(entry.findings).toContain("[Murderer] → J1");
   });
 
   it("turns each inference step into its own argument", async () => {
@@ -205,7 +205,7 @@ title: Lying and harm
       expect(support.argumentId).toBeUndefined();
       expect(attack.argumentId).toBeUndefined();
       expect(contradiction.argumentId).toBeTruthy();
-      expect(state.log[0].changes).toContain("Read in loose mode (the default).");
+      expect(state.log[0].findings).toContain("Read in loose mode (the default).");
     });
 
     it("reads strict mode as the inferential ones, one argument each", async () => {
@@ -223,7 +223,7 @@ ${body}`);
       const ids = state.relations.map((r) => r.argumentId);
       expect(ids.every(Boolean)).toBe(true);
       expect(new Set(ids).size).toBe(3);
-      expect(state.log[0].changes).toContain("Read in strict mode.");
+      expect(state.log[0].findings).toContain("Read in strict mode.");
     });
 
     it("says what a contradiction loses", async () => {
@@ -271,7 +271,7 @@ model:
         { id: "G1", label: "Energy use", members: ["J1", "P1"], collapsed: true },
         { id: "G2", label: "Loose ends", members: ["J2", "J3"], collapsed: false },
       ]);
-      expect(state.log[0].changes).toContain(
+      expect(state.log[0].findings).toContain(
         'Grouped by heading: "Energy use", "Loose ends".',
       );
     });
@@ -524,7 +524,7 @@ describe("round trip through exportArgdown", () => {
         }),
       ),
     );
-    expect(state.log[0].changes).not.toContain("Renamed");
+    expect(state.log[0].findings).not.toContain("Renamed");
 
     const plain = state.relations
       .filter((r) => !r.argumentId)
@@ -539,7 +539,8 @@ describe("round trip through exportArgdown", () => {
     ).toBe("Kant");
     // The `not J1` statement standing in for the negation is not an element.
     expect(state.elements.some((e) => /not the case/.test(e.text))).toBe(false);
-    expect(state.log[0].findings).toBe("Imported from Argdown.");
+    expect(state.log[0].changes).toMatch(/^Imported from Argdown: /);
+    expect(state.log[0].findings).toBe("Read in loose mode (the default).");
   });
 
   it("brings back groups, across types, with their labels and collapse", async () => {

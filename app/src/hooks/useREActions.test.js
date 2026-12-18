@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useREActions } from "./useREActions.js";
 import { textAtRound, isWithdrawnNow } from "../utils/stateUtils.js";
+import { brief } from "../utils/stepAnnouncement.js";
 import { makeEmptyState } from "../state.js";
 
 // The real validator stays: the Argdown reader validates what it builds with it.
@@ -255,7 +256,7 @@ describe("handleAddNewArgument", () => {
       ["P1", "J1"],
       ["P2", "J1"],
     ]);
-    expect(log.at(-1).findings).toContain("with P2");
+    expect(log.at(-1).changes).toBe("P2 added; P1, P2 → J1 (jointly_entails) added");
   });
 
   it("is undone in one step", () => {
@@ -427,6 +428,19 @@ describe("handleEditSave", () => {
     expect(el.revisedRound).toBe(2);
   });
 
+  it("revises on confidence alone, recording no previous wording", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleEditRequest("J1"));
+    act(() => {
+      result.current.handleEditSave({ text: "Original text", confidence: 0.33, type: "judgment", origin: "user" });
+    });
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("revised");
+    expect(el.revisedRound).toBe(2);
+    expect(el.previousText).toBeUndefined();
+    expect(el.history.at(-1)).toEqual({ round: 2, type: "revised" });
+  });
+
   it("strips withdrawnRound and reason from the revised element", () => {
     const elWithWithdrawn = makeEl({ withdrawnRound: 1, reason: "old reason" });
     const { result } = renderHook(() => useREActions(baseState({ elements: [elWithWithdrawn] })));
@@ -437,6 +451,35 @@ describe("handleEditSave", () => {
     const el = result.current.state.elements[0];
     expect(el.withdrawnRound).toBeUndefined();
     expect(el.reason).toBeUndefined();
+  });
+
+  it("keeps a rejected element rejected, and its reason", () => {
+    const rejected = makeEl({
+      status: "rejected",
+      reason: "Too strong",
+      history: [{ round: 1, type: "rejected", reason: "Too strong" }],
+    });
+    const { result } = renderHook(() =>
+      useREActions(baseState({ elements: [rejected] })),
+    );
+    act(() => result.current.handleEditRequest("J1"));
+    act(() => {
+      result.current.handleEditSave({
+        text: "Narrower",
+        confidence: 1.0,
+        type: "judgment",
+        origin: "user",
+      });
+    });
+    const el = result.current.state.elements[0];
+    expect(el).toMatchObject({
+      status: "rejected",
+      reason: "Too strong",
+      text: "Narrower",
+    });
+    expect(el.history.slice(1)).toEqual([
+      { round: 2, type: "revised", previousText: "Original text" },
+    ]);
   });
 
   it("increments state.round", () => {
@@ -577,16 +620,31 @@ describe("handleReviseElementText", () => {
     expect(p1.text).toBe("Original text");
     expect(p1.status).toBe("active");
   });
+
+  // The text panel's click-to-reword: one step, logged as a revision, and
+  // undone in one.
+  it("logs the rewording as one undoable step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleReviseElementText("J1", "Reworded text"));
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0]).toMatchObject({
+      findings: "",
+      decision: "Revised",
+      changes: "J1 — text: Original text → Reworded text",
+    });
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].text).toBe("Original text");
+    expect(result.current.state.round).toBe(1);
+  });
 });
 
-// ─── handleRelEditSave ────────────────────────────────────────────────────────
+// ─── handleRelationRevise ─────────────────────────────────────────────────────
 
-describe("handleRelEditSave", () => {
+describe("handleRelationRevise", () => {
   it("updates relation type and explanation and sets status to 'revised'", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "Actually conflicts" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "Actually conflicts" });
     });
     const rel = result.current.state.relations[0];
     expect(rel.type).toBe("conflicts");
@@ -596,30 +654,19 @@ describe("handleRelEditSave", () => {
 
   it("sets revisedRound to the new round", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "x" });
     });
     expect(result.current.state.relations[0].revisedRound).toBe(2);
   });
 
   it("increments state.round and appends a log entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "conflicts", explanation: "x" });
     });
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log).toHaveLength(1);
-  });
-
-  it("clears editingRel after save", () => {
-    const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
-    act(() => {
-      result.current.handleRelEditSave({ type: "conflicts", explanation: "x" });
-    });
-    expect(result.current.editingRel).toBeNull();
   });
 
   // A joint argument: two premises, one relation each, one argumentId.
@@ -634,9 +681,8 @@ describe("handleRelEditSave", () => {
 
   it("revises every premise of an argument, not only the row pressed", () => {
     const { result } = renderHook(() => useREActions(jointArgument()));
-    act(() => result.current.setEditingRel(result.current.state.relations[1]));
     act(() => {
-      result.current.handleRelEditSave({ type: "jointly_precludes", explanation: "Rather not" });
+      result.current.handleRelationRevise(result.current.state.relations[1], { type: "jointly_precludes", explanation: "Rather not" });
     });
     for (const rel of result.current.state.relations) {
       expect(rel.type).toBe("jointly_precludes");
@@ -644,20 +690,18 @@ describe("handleRelEditSave", () => {
       expect(rel.argumentId).toBe("a1");
       expect(rel.status).toBe("revised");
     }
-    expect(result.current.state.log.at(-1).findings).toBe(
-      "Argument J1, J2 → P1 was edited by the user.",
+    expect(result.current.state.log.at(-1).changes).toMatch(
+      /^Argument J1, J2 → P1 — type: jointly_entails → jointly_precludes; /,
     );
   });
 
   it("changes nothing when a relation's fields are unchanged", () => {
     const initial = baseState();
     const { result } = renderHook(() => useREActions(initial));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "supports", explanation: "J1 supports P1" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "supports", explanation: "J1 supports P1" });
     });
     expect(result.current.state).toBe(initial);
-    expect(result.current.editingRel).toBeNull();
   });
 
   // Every premise is revised with the argument, so a no-op save here used to
@@ -665,9 +709,8 @@ describe("handleRelEditSave", () => {
   it("changes nothing when an argument's fields are unchanged", () => {
     const initial = jointArgument();
     const { result } = renderHook(() => useREActions(initial));
-    act(() => result.current.setEditingRel(result.current.state.relations[1]));
     act(() => {
-      result.current.handleRelEditSave({ type: "jointly_entails", explanation: "Together" });
+      result.current.handleRelationRevise(result.current.state.relations[1], { type: "jointly_entails", explanation: "Together" });
     });
     expect(result.current.state).toBe(initial);
     expect(result.current.state.relations.map((r) => r.status)).toEqual([undefined, undefined]);
@@ -675,11 +718,31 @@ describe("handleRelEditSave", () => {
 
   it("gives a relation turned into entails an argument of its own", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() => {
-      result.current.handleRelEditSave({ type: "entails", explanation: "x" });
+      result.current.handleRelationRevise(result.current.state.relations[0], { type: "entails", explanation: "x" });
     });
     expect(result.current.state.relations[0].argumentId).toBeTruthy();
+  });
+
+  // The card follows the relation to its argument's card, by this id.
+  it("returns the argument the relation is after", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    let after;
+    act(() => {
+      after = result.current.handleRelationRevise(
+        result.current.state.relations[0],
+        { type: "entails", explanation: "x" },
+      );
+    });
+    expect(after.argumentId).toBe(result.current.state.relations[0].argumentId);
+    let unchanged;
+    act(() => {
+      unchanged = result.current.handleRelationRevise(
+        result.current.state.relations[0],
+        { type: "entails", explanation: "x" },
+      );
+    });
+    expect(unchanged.argumentId).toBe(after.argumentId);
   });
 });
 
@@ -723,9 +786,8 @@ describe("revision history", () => {
 
   it("records a relation's previous explanation", () => {
     const { result } = renderHook(() => useREActions(baseState()));
-    act(() => result.current.setEditingRel(result.current.state.relations[0]));
     act(() =>
-      result.current.handleRelEditSave({
+      result.current.handleRelationRevise(result.current.state.relations[0], {
         type: "supports",
         explanation: "Reworded",
       }),
@@ -835,8 +897,9 @@ describe("handleApplyRethonEquilibrium", () => {
     );
     expect(result.current.state.round).toBe(2);
     const { changes: logged } = result.current.state.log.at(-1);
-    expect(logged).toContain("Withdrawn: J2");
-    expect(logged).toContain("Taken up again: J3");
+    expect(logged).toBe(
+      "Rethon equilibrium applied: J2 withdrawn; J3 taken up again",
+    );
   });
 
   it("records the run, so it can be reproduced from the log", () => {
@@ -855,7 +918,7 @@ describe("handleApplyRethonEquilibrium", () => {
       ),
     );
     expect(result.current.state.log.at(-1).findings).toBe(
-      "Rethon simulation applied (depth 2; weights: account 0.35, systematicity 0.55, faithfulness 0.10; achievement 0.683 → 0.954).",
+      "Simulation run: depth 2; weights: account 0.35, systematicity 0.55, faithfulness 0.10; achievement 0.683 → 0.954.",
     );
   });
 
@@ -1026,6 +1089,7 @@ describe("handleWithdrawConfirm", () => {
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log).toHaveLength(1);
     expect(result.current.state.log[0].decision).toBe("Withdrawn");
+    expect(result.current.state.log[0].changes).toBe("J1 withdrawn");
   });
 
   it("clears withdrawingId after confirm", () => {
@@ -1049,6 +1113,64 @@ describe("handleWithdrawConfirm", () => {
     act(() => result.current.handleSelectNode("J2"));
     act(() => result.current.handleWithdrawConfirm("J1", "reason"));
     expect(result.current.selected).toBe("J2");
+  });
+});
+
+// ─── handleRejectConfirm ──────────────────────────────────────────────────────
+
+// Rejecting an element on the board holds it false — its negation is what the
+// simulation and the scores read — and asks for a reason, as withholding does.
+describe("handleRejectConfirm", () => {
+  it("rejects the element, as one step, with an event and reason", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectRequest("J1"));
+    expect(result.current.rejectingId).toBe("J1");
+    act(() => result.current.handleRejectConfirm("J1", "It proves too much"));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("rejected");
+    expect(el.reason).toBe("It proves too much");
+    expect(el.history).toEqual([
+      { round: 2, type: "rejected", reason: "It proves too much" },
+    ]);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log[0]).toEqual({
+      round: 2,
+      findings: "",
+      decision: "Rejected",
+      changes: "J1 rejected",
+    });
+    expect(result.current.rejectingId).toBeNull();
+  });
+
+  it("goes from withheld to rejected, and back to withheld", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleWithdrawConfirm("J1", ""));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    expect(result.current.state.elements[0].status).toBe("rejected");
+    act(() => result.current.handleWithdrawConfirm("J1", ""));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("withdrawn");
+    expect(el.history.map((e) => e.type)).toEqual([
+      "withdrawn",
+      "rejected",
+      "withdrawn",
+    ]);
+  });
+
+  it("is accepted again by reinstating it", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    act(() => result.current.handleReinstateElement("J1"));
+    expect(result.current.state.elements[0].status).toBe("active");
+    expect(result.current.state.log[1].changes).toBe("J1 reinstated");
+  });
+
+  it("is undone in one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleRejectConfirm("J1", ""));
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].status).toBe("active");
+    expect(result.current.state.round).toBe(1);
   });
 });
 
@@ -1121,6 +1243,25 @@ describe("handleWithdrawRelRequest", () => {
     act(() => result.current.handleWithdrawRelRequest(rel));
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log[0].decision).toBe("Withdrawn");
+    expect(result.current.state.log[0].changes).toBe("J1 → P1 (supports) withdrawn");
+  });
+
+  // An argument's id means nothing to a reader: the log names its premises.
+  it("names an argument by its premises, withdrawn and reinstated", () => {
+    const state = baseState({
+      elements: [makeEl({ id: "J2", text: "Second" }), ...baseState().elements],
+      relations: [
+        makeRel({ from: "J2", type: "jointly_entails", argumentId: "a1" }),
+        makeRel({ type: "jointly_entails", argumentId: "a1" }),
+      ],
+    });
+    const { result } = renderHook(() => useREActions(state));
+    act(() => result.current.handleWithdrawRelRequest(result.current.state.relations[0]));
+    act(() => result.current.handleReinstateRelation(result.current.state.relations[0]));
+    expect(result.current.state.log.map((l) => l.changes)).toEqual([
+      "Argument J1, J2 → P1 withdrawn",
+      "Argument J1, J2 → P1 reinstated",
+    ]);
   });
 
   it("clears selectedRel when the withdrawn relation was selected", () => {
@@ -1154,16 +1295,22 @@ describe("handleRejectElements", () => {
     });
     const el = result.current.state.elements[1];
     expect(el.status).toBe("rejected");
-    expect(el.rejectedRound).toBe(1);
-    expect(el.addedRound).toBe(1);
+    expect(el.rejectedRound).toBe(2);
+    expect(el.addedRound).toBe(2);
+    expect(el.history).toEqual([{ round: 2, type: "rejected" }]);
   });
 
-  it("does not increment state.round", () => {
+  // Rejecting holds the suggestion false, which the simulation and the scores
+  // read: a change of position, so a step of its own, with its own log entry.
+  // It took none when "rejected" only recorded a suggestion declined.
+  it("takes one step, with one log entry for it", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([{ type: "judgment", text: "x", confidence: 0.33, origin: "assistant" }]);
     });
-    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0].round).toBe(2);
   });
 
   it("assigns sequential IDs within the same type in one batch", () => {
@@ -1193,15 +1340,17 @@ describe("handleRejectElements", () => {
     expect(els[3].id).toBe("P2");
   });
 
-  it("uses singular in log for one rejection", () => {
+  it("names what it rejected in the log, as an element added", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
     });
-    expect(result.current.state.log[0].findings).toContain("1 suggestion rejected");
+    const entry = result.current.state.log[0];
+    expect(entry.decision).toBe("Rejected");
+    expect(entry.changes).toBe("J2 added as rejected: a");
   });
 
-  it("uses plural in log for multiple rejections", () => {
+  it("names several at once in one entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectElements([
@@ -1209,7 +1358,62 @@ describe("handleRejectElements", () => {
         { type: "judgment", text: "b", confidence: 0.33, origin: "assistant" },
       ]);
     });
-    expect(result.current.state.log[0].findings).toContain("2 suggestions rejected");
+    expect(result.current.state.log[0].changes).toBe(
+      "J2 added as rejected: a; J3 added as rejected: b",
+    );
+  });
+});
+
+// ─── handleWithholdElements ───────────────────────────────────────────────────
+
+// The third answer to a suggestion: on the board, committed neither way —
+// which is what a withdrawn element is to rethon, the scores and coherence.
+describe("handleWithholdElements", () => {
+  it("adds the suggestion withdrawn, as one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([
+        { type: "principle", text: "Undecided", confidence: 0.66, origin: "assistant" },
+      ]);
+    });
+    const el = result.current.state.elements[1];
+    expect(el).toMatchObject({
+      id: "P1",
+      status: "withdrawn",
+      addedRound: 2,
+      text: "Undecided",
+      history: [{ round: 2, type: "withdrawn" }],
+    });
+    expect(el.rejectedRound).toBeUndefined();
+    expect(result.current.state.round).toBe(2);
+  });
+
+  it("logs it as withheld, which the screen reader hears briefly", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
+    });
+    const entry = result.current.state.log[0];
+    expect(entry.decision).toBe("Withheld");
+    expect(entry.changes).toBe("J2 added as withheld: a");
+    expect(brief(entry.changes)).toBe("J2 added as withheld");
+  });
+
+  it("is undone in one step", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => {
+      result.current.handleWithholdElements([{ type: "judgment", text: "a", confidence: 0.33, origin: "assistant" }]);
+    });
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements).toHaveLength(1);
+    expect(result.current.state.round).toBe(1);
+  });
+
+  it("adds nothing, and takes no step, for an empty list", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleWithholdElements([]));
+    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.log).toHaveLength(0);
   });
 });
 
@@ -1234,7 +1438,7 @@ describe("handleRejectRelations", () => {
     expect(result.current.state.round).toBe(1);
   });
 
-  it("uses correct singular/plural in log entry", () => {
+  it("names each relation rejected in the log entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
       result.current.handleRejectRelations([
@@ -1242,12 +1446,9 @@ describe("handleRejectRelations", () => {
         { from: "P1", to: "J1", type: "undermines", explanation: "y" },
       ]);
     });
-    expect(result.current.state.log[0].findings).toContain("2 relation suggestions rejected");
-    const { result: result2 } = renderHook(() => useREActions(baseState()));
-    act(() => {
-      result2.current.handleRejectRelations([{ from: "J1", to: "P1", type: "conflicts", explanation: "x" }]);
-    });
-    expect(result2.current.state.log[0].findings).toContain("1 relation suggestion rejected");
+    expect(result.current.state.log[0].changes).toBe(
+      "J1 → P1 (conflicts) rejected; P1 → J1 (undermines) rejected",
+    );
   });
 });
 
@@ -2119,5 +2320,89 @@ describe("pin actions", () => {
       J1: { x: 1, y: 1 },
       J2: { x: 1, y: 2 },
     });
+  });
+});
+
+// ─── In-place edits from the cards ────────────────────────────────────────────
+
+describe("handleSetConfidence", () => {
+  it("sets it as one logged, undoable step, revising the element", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.confidence).toBe(0.33);
+    // A revision, as in the dialog — but no wording was replaced.
+    expect(el.status).toBe("revised");
+    expect(el.revisedRound).toBe(2);
+    expect(el.previousText).toBeUndefined();
+    expect(el.history).toEqual([{ round: 2, type: "revised" }]);
+    expect(result.current.state.round).toBe(2);
+    expect(result.current.state.log).toHaveLength(1);
+    expect(result.current.state.log[0].changes).toContain("confidence: 1 → 0.33");
+    act(() => result.current.handleUndo());
+    expect(result.current.state.elements[0].confidence).toBe(1.0);
+    expect(result.current.state.elements[0].status).toBe("active");
+  });
+
+  it("keeps the wording an earlier rewording replaced", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleReviseElementText("J1", "Reworded"));
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.previousText).toBe("Original text");
+    expect(el.history.map((ev) => ev.previousText)).toEqual([
+      "Original text",
+      undefined,
+    ]);
+  });
+
+  it("reinstates a withdrawn element, as any revision does", () => {
+    const { result } = renderHook(() =>
+      useREActions(
+        baseState({
+          elements: [
+            makeEl({
+              status: "withdrawn",
+              history: [{ round: 1, type: "withdrawn", reason: "" }],
+            }),
+          ],
+        }),
+      ),
+    );
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("revised");
+    expect(el.history.slice(1)).toEqual([
+      { round: 2, type: "reinstated" },
+      { round: 2, type: "revised" },
+    ]);
+  });
+
+  it("keeps a rejected element rejected", () => {
+    const { result } = renderHook(() =>
+      useREActions(
+        baseState({
+          elements: [
+            makeEl({
+              status: "rejected",
+              reason: "Too strong",
+              history: [{ round: 1, type: "rejected", reason: "Too strong" }],
+            }),
+          ],
+        }),
+      ),
+    );
+    act(() => result.current.handleSetConfidence("J1", 0.33));
+    const el = result.current.state.elements[0];
+    expect(el.status).toBe("rejected");
+    expect(el.reason).toBe("Too strong");
+    expect(el.history.slice(1)).toEqual([{ round: 2, type: "revised" }]);
+  });
+
+  it("records nothing for the confidence it already has", () => {
+    const { result } = renderHook(() => useREActions(baseState()));
+    act(() => result.current.handleSetConfidence("J1", 1.0));
+    expect(result.current.state.round).toBe(1);
+    expect(result.current.state.log).toHaveLength(0);
   });
 });

@@ -69,9 +69,37 @@ questionnaire mode uses this). Only `possible` elements are barred from new
 arguments; withdrawn and rejected ones stay eligible, since a fresh argument is how
 an element earns a second look.
 
+**Three attitudes, as rethon reads them**: active and revised elements are
+accepted; **rejected is held false** — the reader holds its negation, and the
+simulation and the scores take it as one (`_commitment_set` in
+`rethon_scoring.py`); **withdrawn is held neither way**, in the pool but
+uncommitted. So a suggestion on the Judgments, Principles or Theories tab is
+answered **Accept**, **Withhold** (it joins the board withdrawn) or **Reject**
+(rejected), each one step (`addUnaccepted` in `useElementActions`), credited to
+its model as an accepted one is. Reject used to be the only alternative and
+meant only "declined", taking no step; files from then hold every declined
+suggestion as rejected and are **left so** — the simulation has always read
+them as negations. Rejected suggestions of relations and arguments are not
+elements and are untouched by this. **On the board, an element's card offers
+the two states it is not in** — Accept, Withhold, Reject — and Withhold and
+Reject ask for a reason (`app/CLAUDE.md`, "Text panel cards"); relations, with
+no negation to hold, keep Withdraw and Reinstate. **Revising a rejected element
+keeps it rejected** (`revisedStatus` in `utils/stateUtils.js`): a new wording or
+confidence refines what is denied, where revising a withheld one accepts it.
+History already folded it so, here and in the backend's `status_at_step`.
+**The text panel's Coherence section reads rejected as negation too**
+(`utils/coherence.js`): a held element that entails or supports a rejected one
+is a tension ("P1 entails J1 (rejected)"), a joint argument only while all its
+premises are held; one that conflicts with, precludes or undermines a rejected
+element is none, speaking for what is held; and a rejected element's own
+relations say nothing, not-R implying none of what R does. Possible support is
+for withheld elements only.
+
 ### Relation types
 
-Two families, both directional, and a pair of elements may carry several at once.
+Two families, both directional, and a pair of elements may carry several at once
+— the same type twice included, deliberately: one statement can support another
+in more than one way, each relation with its own explanation.
 
 **Dialectical** — reasons for and against, offered by the two-endpoint pickers.
 
@@ -173,13 +201,21 @@ the Argdown export does not.
 
 #### Revising an argument
 
-Revise on an argument opens `ReviseArgumentModal`, which works on its premises:
-each can be **swapped** for another element or a new statement, **reworded**
-in place — which revises that element itself, everywhere it appears — or
-**taken out**, and premises can be added. The conclusion can be swapped or
-reworded the same way, but never taken out. Entails/Precludes and the
-explanation are there too. It is all one step, one log entry and one undo
-(`handleArgumentRevise` in `useRelationActions`).
+An argument is revised **on its own card, not in a dialog**: Revise, Enter or
+F2 on the card, or a click into one of its sentences or its explanation turns
+the card into its editor (`text_panel/ArgumentEditor.jsx`, the form logic in
+`user_edits/argumentForm.js`), opened at the line clicked. Each premise can be
+**swapped** for another element or a new statement, **reworded** in place —
+which revises that element itself, everywhere it appears — or **taken out**,
+and premises can be added. The conclusion can be swapped or reworded the same
+way, but never taken out. Entails/Precludes and the explanation are there too.
+Enter in a field saves, Escape drops it all. **It is all one step**, one log
+entry and one undo (`handleArgumentRevise` in `useRelationActions`), saved
+together rather than field by field — a premise taken out replaces the
+argument, and saving each field would replace it once per field, each a
+version History shows. A relation that is not an argument is revised on its
+card the same way — its type and explanation, one step
+(`text_panel/RelationEditor.jsx`).
 
 - **The same premises and conclusion** — only type, explanation or wording
   changed — revise the argument in place, as any relation is revised.
@@ -195,8 +231,8 @@ explanation are there too. It is all one step, one log entry and one undo
   out. The Markdown export's relation list and the `re-state` block keep it,
   and the backend model declares the field, since it refuses unknown ones.
 
-A joint argument's card carries one Revise and one Withdraw, in a header row:
-both act on the whole argument.
+A joint argument's card carries one Revise and one Withdraw, level with the
+header naming the argument: both act on the whole argument.
 
 Which pairs of element types may legally hold which relation is the full matrix in
 `skill/re-relations-reference.md`.
@@ -214,7 +250,7 @@ Two units, decided in issue #36 (its third alternative):
   `state.roundEnds` lists the last step of each closed round, ascending; the
   steps after the last one are the open round, numbered one past them. A round
   closes **as a workflow iteration completes** (`advanceWorkflow` in `REState`)
-  or **by hand** — Close round beside the wide header's heading, ☰ on a phone —
+  or **by hand** — Close round beside Undo in the wide header, ☰ on a phone —
   and only once something has changed in it (`canCloseRound`). Closing one is an
   undo step, but takes no step and writes no log entry: it records how the
   changes are grouped, not a change.
@@ -412,7 +448,12 @@ because the incoming log's prose names ids that no longer exist.
 Elements of the same type and wording (whitespace aside) are **fused**: the current
 copy is kept untouched, incoming relations are re-pointed at it, and each pair is
 named in the log. Relations and arguments that fusing turns into duplicates or
-loops are dropped. Incoming groups are renumbered, and lose any member the current
+loops are dropped — a relation that is no argument being a duplicate only with
+the same explanation, which is what tells two supports between the same pair
+apart (`argumentSignature`); two premises fused into one element are one premise, the
+argument retyped for how many are left (`collapsePremises`, which
+`mergeElementPair` shares). Links a revision replaced (`supersededBy`) are
+not brought in, being the incoming process's record rather than its position. Incoming groups are renumbered, and lose any member the current
 process has already grouped. Questionnaire sessions cannot be merged on either side.
 
 **Which process an element came from** stays visible afterwards: `state.processes`
@@ -571,9 +612,23 @@ naming the original type is for a human reader; the parser drops comments.
   ?groups: [{ id, label, members: [elementId], collapsed }],
   ?pins: { [elementId]: { x, y } },  // offsets from the layout's centre
   ?reviews: [{ id, round, headline, arc, surprises, missed, method, model, origin }],
-  log: [{ round, findings, options, decision, changes }]
+  log: [{ round, changes, findings, decision, ?options }]
 }
 ```
+
+**Each field of a log entry says one thing** (`makeLogEntry` in
+`utils/stateUtils.js`). `changes` is the step, the one line every entry has
+("J3 withdrawn", "Argument J1, J2 → P1 reinstated", "J4 — text: … → …"): what
+the reader sees, what the screen-reader announcer makes brief, and what the
+prompts read first. `findings` is only what that line cannot say, and empty
+otherwise — written by four kinds, an Argdown import (how the map was read,
+what it renamed and left out), a process merge, a merge of two elements and an
+applied simulation (the run) — and shown under the line in the text panel's
+Log, History's log box and the export. `decision` is the kind of entry
+("Added", "Revised", "Merged"…). `options` was always empty and is no longer
+written. Entries written before restate their change as a sentence in
+`findings`, and are **left so**: `logDetails` shows findings for those four
+kinds only, and a prompt reading both costs a few words.
 
 `origin` records who introduced an item: `"user"`, a model name, or a model name
 plus `"+user"` when the user edited an LLM suggestion. `utils/stateUtils.js` has the

@@ -80,6 +80,13 @@ describe("hasLLMKey", () => {
     save({ baseUrl: SETTINGS.baseUrl, model: "gpt-4o" });
     expect(hasLLMKey()).toBe(false);
   });
+
+  // A local backend lending the key in its .env: nothing to hold in the tab,
+  // and the assist tabs must still ask rather than fall back to samples.
+  it("is true when the server holds the key", () => {
+    save({ apiKey: "", serverKey: true, baseUrl: SETTINGS.baseUrl, model: "gpt-4o" });
+    expect(hasLLMKey()).toBe(true);
+  });
 });
 
 // The reason the module exists at all: a save in the modal has to reach the

@@ -24,8 +24,11 @@ function dimmedNodeCount(page) {
     () =>
       [...document.querySelectorAll("svg text")]
         .filter((t) => /^[JPT]\d+$/.test(t.textContent.trim()))
-        .filter((t) => Number(getComputedStyle(t.closest("g")).opacity).toFixed(2) === "0.12")
-        .length,
+        .filter(
+          (t) =>
+            Number(getComputedStyle(t.closest("g")).opacity).toFixed(2) ===
+            "0.12",
+        ).length,
   );
 }
 
@@ -33,22 +36,29 @@ test.describe("A new process", () => {
   // It used to open on an empty graph and "JUDGMENTS (0)" with nothing to say
   // what comes first. Wide, the text panel carries the whole guide and the
   // graph beside it one line, rather than the same paragraph twice.
-  test("says where to begin, until there is something on the board", async ({ page }) => {
+  test("says where to begin, until there is something on the board", async ({
+    page,
+  }) => {
     await gotoHome(page);
     await startFresh(page, "Empty state check");
     const panel = page.locator('[data-tutorial="text-panel"]');
     const guides = page.locator("[data-empty-guide]");
 
-    await expect(panel.locator("[data-empty-guide]")).toContainText("Start with your judgments");
+    await expect(panel.locator("[data-empty-guide]")).toContainText(
+      "Start with your judgments",
+    );
     await expect(page.locator("body")).toContainText(
       "Your judgments, principles and theories appear here as you add them.",
     );
     await expect(guides).toHaveCount(2);
 
-    await addElement(page, "judgment", "Breaking a promise for convenience is wrong.");
+    await addElement(
+      page,
+      "judgment",
+      "Breaking a promise for convenience is wrong.",
+    );
     await expect(guides).toHaveCount(0);
   });
-
 });
 
 // The tour is written about the demo and reads it off the process on screen,
@@ -57,7 +67,8 @@ test.describe("A new process", () => {
 test.describe("The tour from a reader's own process", () => {
   const tourButton = (page) =>
     page.getByRole("button", { name: "Start the step-by-step tour" });
-  const tour = (page) => page.getByRole("complementary", { name: "Guided tour" });
+  const tour = (page) =>
+    page.getByRole("complementary", { name: "Guided tour" });
 
   test("asks first, and Cancel stays put", async ({ page }) => {
     await gotoHome(page);
@@ -71,10 +82,16 @@ test.describe("The tour from a reader's own process", () => {
     await expect(page.locator("body")).toContainText("Tour from empty");
   });
 
-  test("runs on the demo, and the process left behind is offered back", async ({ page }) => {
+  test("runs on the demo, and the process left behind is offered back", async ({
+    page,
+  }) => {
     await gotoHome(page);
     await startFresh(page, "Kept while touring");
-    await addElement(page, "judgment", "A judgment that should outlast the tour.");
+    await addElement(
+      page,
+      "judgment",
+      "A judgment that should outlast the tour.",
+    );
     await tourButton(page).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("is kept in this browser");
@@ -86,7 +103,9 @@ test.describe("The tour from a reader's own process", () => {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await park(page);
-    await expect(page.getByRole("heading", { name: "Continue where you left off" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Continue where you left off" }),
+    ).toBeVisible();
     await expect(page.locator("body")).toContainText("Kept while touring");
   });
 
@@ -100,25 +119,43 @@ test.describe("The tour from a reader's own process", () => {
 });
 
 test.describe("Adding elements", () => {
-  test("a fresh process carries its topic into the editor", async ({ page }) => {
+  test("a fresh process carries its topic into the editor", async ({
+    page,
+  }) => {
     await gotoHome(page);
     await startFresh(page, "obligations to future generations");
-    await expect(page.locator("body")).toContainText("obligations to future generations");
+    await expect(page.locator("body")).toContainText(
+      "obligations to future generations",
+    );
     await expect(page.locator("h1")).toContainText("Round 1");
   });
 
-  test("adding a judgment and a principle updates list, counts, and graph", async ({ page }) => {
+  test("adding a judgment and a principle updates list, counts, and graph", async ({
+    page,
+  }) => {
     await gotoHome(page);
     await startFresh(page, "E2E editing");
 
-    await addElement(page, "judgment", "Deleting a stranger's data without consent is wrong.");
+    await addElement(
+      page,
+      "judgment",
+      "Deleting a stranger's data without consent is wrong.",
+    );
     await park(page);
-    await expect(page.locator("body")).toContainText("Deleting a stranger's data without consent");
+    await expect(page.locator("body")).toContainText(
+      "Deleting a stranger's data without consent",
+    );
     await expectCounts(page, { J: 1, P: 0 });
 
-    await addElement(page, "principle", "Consent is required before processing personal data.");
+    await addElement(
+      page,
+      "principle",
+      "Consent is required before processing personal data.",
+    );
     await park(page);
-    await expect(page.locator("body")).toContainText("Consent is required before processing");
+    await expect(page.locator("body")).toContainText(
+      "Consent is required before processing",
+    );
     await expectCounts(page, { J: 1, P: 1 });
 
     // Both should now be drawn.
@@ -143,7 +180,9 @@ test.describe("Adding elements", () => {
     await expect(page.locator("h1")).toContainText("Round 1 · Step 2");
   });
 
-  test("Close round starts the next round, and only once there is something in it", async ({ page }) => {
+  test("Close round starts the next round, and only once there is something in it", async ({
+    page,
+  }) => {
     await gotoHome(page);
     await startFresh(page, "Closing rounds");
     const close = page.getByRole("button", { name: "Close round" });
@@ -171,8 +210,13 @@ test.describe("Selection", () => {
     await park(page);
     expect(await dimmedNodeCount(page)).toBe(0);
 
-    await page.locator('button:text-is("Revise")').first().click();
-    await expect(page.locator('textarea:not([placeholder])').first()).toBeVisible();
+    await page
+      .getByRole("button", { name: "Revise", exact: true })
+      .first()
+      .click();
+    await expect(
+      page.locator("textarea:not([placeholder])").first(),
+    ).toBeVisible();
     await park(page);
 
     expect(await dimmedNodeCount(page)).toBe(0);
@@ -199,24 +243,33 @@ test.describe("Undo and redo", () => {
     await addElement(page, "principle", "A principle that comes and goes.");
     await park(page);
 
-    const undo = page.locator('button:has-text("Undo")').first();
+    // By name: the button is an icon, as Redo is.
+    const undo = page
+      .getByRole("button", { name: "Undo", exact: true })
+      .first();
     await expect(undo).toBeEnabled();
     await undo.click();
     await park(page);
 
-    await expect(page.locator("body")).not.toContainText("A principle that comes and goes");
+    await expect(page.locator("body")).not.toContainText(
+      "A principle that comes and goes",
+    );
     await expect(page.locator("body")).toContainText("A judgment that stays");
 
     const redo = page.locator('button[aria-label="Redo"]').first();
     await expect(redo).toBeEnabled();
     await redo.click();
     await park(page);
-    await expect(page.locator("body")).toContainText("A principle that comes and goes");
+    await expect(page.locator("body")).toContainText(
+      "A principle that comes and goes",
+    );
   });
 
   test("undo is disabled on an untouched process", async ({ page }) => {
     await gotoHome(page);
     await startFresh(page, "Nothing done yet");
-    await expect(page.locator('button:has-text("Undo")').first()).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }).first(),
+    ).toBeDisabled();
   });
 });

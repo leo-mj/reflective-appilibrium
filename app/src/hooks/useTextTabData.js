@@ -6,16 +6,16 @@
 /** @import { REState, RERelation } from '../types.js' */
 
 import { useMemo } from "react";
-import { C, getColors, inkOn, typeTokens } from "../constants/colors.js";
-import { usePalette } from "./useTheme.js";
+import { useElementBadges } from "./useElementBadges.js";
 import { getNeighbours } from "../utils/graphHelpers.js";
 import { groupsOf, selectionIds } from "../utils/groupUtils.js";
 import { findCoherentClusters } from "../utils/clusterUtils.js";
-import { computeCoherence } from "../utils/coherence.js";
+import { coherenceFindings } from "../utils/coherence.js";
 import {
-  buildPrincipleCovers,
   matchesSearch,
   matchesSearchRel,
+  panelCovers,
+  visibleInPanel,
 } from "../utils/textTabHelpers.js";
 
 /**
@@ -40,16 +40,9 @@ export function useTextTabData({
   search,
   hideNonEntailsRels,
 }) {
-  const isElVisible = (el) => {
-    if (el.status === "possible") return false;
-    if (el.status === "withdrawn") return !hiddenLegendKeys?.has("withdrawn");
-    if (el.status === "rejected") return !hiddenLegendKeys?.has("rejected");
-    if (el.type === "judgment") return !hiddenLegendKeys?.has("J");
-    if (el.type === "principle") return !hiddenLegendKeys?.has("P");
-    if (el.type === "theory") return !hiddenLegendKeys?.has("T");
-    return true;
-  };
-  const visibleEls = state.elements.filter(isElVisible);
+  const visibleEls = state.elements.filter((el) =>
+    visibleInPanel(el, hiddenLegendKeys),
+  );
   const visIds = new Set(visibleEls.map((e) => e.id));
   const visRels = state.relations.filter(
     (r) =>
@@ -59,52 +52,10 @@ export function useTextTabData({
       !(hiddenLegendKeys?.has("withdrawn") && r.status === "withdrawn") &&
       !(hiddenLegendKeys?.has("rejected") && r.status === "rejected"),
   );
-  const pCovers = buildPrincipleCovers(
-    visibleEls.filter((e) => e.type === "principle"),
-    state.relations,
-    visIds,
+  const pCovers = panelCovers(state, hiddenLegendKeys);
+  const { badgeColor, badgeFill, badgeTextColor } = useElementBadges(
     state.elements,
   );
-  const palette = usePalette();
-  const colorById = useMemo(
-    () =>
-      new Map(
-        state.elements.map((e) => [
-          e.id,
-          getColors({ ...e, status: "active" }, palette).stroke,
-        ]),
-      ),
-    [state.elements, palette],
-  );
-  const badgeColor = (id) => colorById.get(id) ?? C.dim;
-
-  // The badge is drawn the way the graph's own +J/+P/+T buttons are drawn — the
-  // type's `high` fill with the ink that fill takes (Graph.jsx:97). Both come
-  // from the palette in force, so the badge carries the node's colour in every
-  // mode rather than only in the one its tones were picked for.
-  //
-  // It used to write the id in `typeTokens(type).text`, a CSS variable that
-  // varies by theme but *not* by contrast mode: in high-contrast the tint and
-  // border moved to the accessible ramp while the ink stayed on the default
-  // one, so a magenta principle node had a violet principle badge. Two of those
-  // six variables were not ramp values at all.
-  //
-  // `inkOn` rather than `palette.ink` because a badge is an HTML button, and
-  // app/CLAUDE.md draws that line: the nodes are the exception to AA, a button
-  // is not. `palette.ink` is white in the default mode, which the theory amber
-  // carries at only 3.19:1.
-  const badgeById = useMemo(
-    () =>
-      new Map(
-        state.elements.map((e) => {
-          const fill = typeTokens(e.type, palette).high;
-          return [e.id, { fill, ink: inkOn(fill) }];
-        }),
-      ),
-    [state.elements, palette],
-  );
-  const badgeFill = (id) => badgeById.get(id)?.fill ?? C.border;
-  const badgeTextColor = (id) => badgeById.get(id)?.ink ?? C.text;
 
   const displayEls = search
     ? visibleEls.filter((e) => matchesSearch(e, search))
@@ -128,7 +79,9 @@ export function useTextTabData({
   const selectedGroup = selected
     ? (groups.find((g) => g.id === selected) ?? null)
     : null;
-  const focusIds = selectionIds(groups, selected).filter((id) => visIds.has(id));
+  const focusIds = selectionIds(groups, selected).filter((id) =>
+    visIds.has(id),
+  );
   const focusSet = new Set(focusIds);
 
   let highlightedIds = null;
@@ -174,9 +127,10 @@ export function useTextTabData({
   // Read off the graph rather than taken from `state.coherence`, which nothing
   // in Phase 2 ever writes — see utils/coherence.js. Given the same relation
   // visibility the graph uses, so the two cannot disagree.
+  // Each line with what it is about, so the panel can select it.
   const coherence = useMemo(
     () =>
-      computeCoherence(state.elements, state.relations, {
+      coherenceFindings(state.elements, state.relations, {
         showRelations: !hideNonEntailsRels,
       }),
     [state.elements, state.relations, hideNonEntailsRels],
@@ -191,9 +145,10 @@ export function useTextTabData({
   const pinnedEl = recentlyAdded
     ? (visibleEls.find((e) => e.id === recentlyAdded) ?? null)
     : null;
-  const pinnedRel = recentlyAddedRel && visRels.includes(recentlyAddedRel)
-    ? recentlyAddedRel
-    : null;
+  const pinnedRel =
+    recentlyAddedRel && visRels.includes(recentlyAddedRel)
+      ? recentlyAddedRel
+      : null;
   const pinnedArgRels = pinnedRel?.argumentId
     ? visRels.filter((r) => r.argumentId === pinnedRel.argumentId)
     : null;

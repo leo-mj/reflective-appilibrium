@@ -223,13 +223,13 @@ export async function chipCounts(page) {
     // The element types are letters on the pills; every other section is a
     // word (TextTab's NAV_SECTIONS). Keyed by letter either way, as the specs
     // have always asked for them.
-    const KEY = { Arguments: "A", Relations: "R", Coherence: "C", Log: "L" };
+    const KEY = { Args: "A", Relations: "R", Coherence: "C", Log: "L" };
     return Object.fromEntries(
       [...document.querySelectorAll("button")]
         .map((b) =>
           b.textContent
             .trim()
-            .match(/^([JPT]|Arguments|Relations|Coherence|Log) \((\d+)\)$/),
+            .match(/^([JPT]|Args|Relations|Coherence|Log) \((\d+)\)$/),
         )
         .filter(Boolean)
         .map((m) => [KEY[m[1]] ?? m[1], Number(m[2])]),
@@ -302,20 +302,21 @@ export async function analyzeCounts(page) {
 }
 
 /**
- * Withdraw the first element on the list, confirming the reason modal.
+ * Withhold the first element on the list — it becomes withdrawn — confirming
+ * the reason modal. Pass `"Reject"` to reject it instead, through the same
+ * modal.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string} [reason]
+ * @param {"Withhold"|"Reject"} [verb]
  */
-export async function withdrawFirst(page, reason = "") {
-  await page.locator('button:text-is("Withdraw")').first().click();
-  const reasonBox = page.locator(
-    'textarea[placeholder*="Reason for withdrawal"]',
-  );
+export async function withdrawFirst(page, reason = "", verb = "Withhold") {
+  await page.getByRole("button", { name: verb, exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  const reasonBox = dialog.getByRole("textbox", { name: "Reason (optional)" });
   await expect(reasonBox).toBeVisible();
   if (reason) await reasonBox.fill(reason);
-  // The modal renders last in the DOM, so its confirm is the last match.
-  await page.locator('button:text-is("Withdraw")').last().click();
+  await dialog.getByRole("button", { name: verb, exact: true }).click();
   await expect(reasonBox).toBeHidden();
 }
 
@@ -326,7 +327,7 @@ export async function withdrawFirst(page, reason = "") {
  * @param {string} newText
  */
 export async function reviseFirst(page, newText) {
-  await page.locator('button:text-is("Revise")').first().click();
+  await page.getByRole("button", { name: "Revise", exact: true }).first().click();
   const box = modalTextarea(page);
   await expect(box).toBeVisible();
   await box.fill(newText);
@@ -378,6 +379,25 @@ export async function labelInks(page) {
         .map((t) => getComputedStyle(t).fill),
     ),
   ]);
+}
+
+/**
+ * The smallest node id on screen, in pixels: each id's font size times the
+ * zoom its canvas is drawn at.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<number>}
+ */
+export function smallestId(page) {
+  return page.$$eval("svg text", (texts) =>
+    Math.min(
+      ...texts
+        .filter((t) => /^[JPT]\d+$/.test(t.textContent))
+        .map(
+          (t) => parseFloat(t.getAttribute("font-size")) * t.getScreenCTM().a,
+        ),
+    ),
+  );
 }
 
 /**

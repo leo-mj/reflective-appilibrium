@@ -6,7 +6,6 @@
 
 /** @import { RERelation } from '../types.js' */
 
-import { useState } from "react";
 import {
   makeDiff,
   editChanges,
@@ -18,6 +17,7 @@ import {
   newArgumentId,
   nextElementId,
   rewordElement,
+  sortElementIds,
   withEvent,
   withUserEdit,
 } from "../utils/stateUtils.js";
@@ -34,31 +34,36 @@ export function useRelationActions({
   setRecentlyAddedRel,
   setRecentlyAdded,
 }) {
-  const [editingRel, setEditingRel] = useState(null);
+  /**
+   * Saves a relation's revision from its card's editor (`RelationEditor`):
+   * its type and explanation, one step. A relation turned into entails or
+   * precludes becomes a one-premise argument, under an id of its own.
+   *
+   * @param {RERelation} rel
+   * @param {{ type: string, explanation: string }} formData
+   * @returns {{ argumentId: string|undefined }} The relation's argument after,
+   *   if it is one — for the focus to follow it to its argument's card.
+   */
+  const handleRelationRevise = (rel, formData) => reviseRelation(rel, formData);
 
   /**
-   * Saves the revise dialog. An argument step revises the whole argument, as
-   * withdrawing one does: every premise takes the new type and explanation, so
-   * the argument cannot end up with premises disagreeing about what they
-   * establish, nor with an explanation on a row the card does not show.
+   * @param {RERelation} rel
+   * @param {{ type: string, explanation: string }} formData
    */
-  const handleRelEditSave = (formData) => {
-    const diffs = makeDiff(RELATION_EDIT_FIELDS, editingRel, formData);
+  const reviseRelation = (rel, formData) => {
+    const diffs = makeDiff(RELATION_EDIT_FIELDS, rel, formData);
     // Nothing changed, so nothing was revised — neither the relation nor, for
     // an argument step, every premise along with it.
-    if (!diffs.length) {
-      setEditingRel(null);
-      return;
-    }
+    if (!diffs.length) return { argumentId: rel.argumentId };
     const newRound = state.round + 1;
-    const argument = argumentRelationsOf(state.relations, editingRel);
-    const revising = new Set(argument ?? [editingRel]);
+    const argument = argumentRelationsOf(state.relations, rel);
+    const revising = new Set(argument ?? [rel]);
     // A relation turned into entails or precludes is a one-premise argument
     // from then on, and needs an id of its own, as when one is added so.
     const argumentId =
-      !editingRel.argumentId && ARGUMENT_RELATION_TYPES.has(formData.type)
+      !rel.argumentId && ARGUMENT_RELATION_TYPES.has(formData.type)
         ? newArgumentId()
-        : editingRel.argumentId;
+        : rel.argumentId;
     const revise = (r) => ({
       ...r,
       ...formData,
@@ -76,34 +81,30 @@ export function useRelationActions({
       }),
     });
     const what = argument
-      ? `Argument ${argument.map((r) => r.from).join(", ")} → ${editingRel.to}`
-      : `Relation ${editingRel.from} → ${editingRel.to}`;
+      ? `Argument ${argument.map((r) => r.from).join(", ")} → ${rel.to}`
+      : `Relation ${rel.from} → ${rel.to}`;
     mutate((prev) => ({
       ...prev,
       round: newRound,
       relations: prev.relations.map((r) => (revising.has(r) ? revise(r) : r)),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          `${what} was edited by the user.`,
-          "Changes applied",
-          editChanges(what, diffs),
-        ),
+        makeLogEntry(newRound, "Revised", editChanges(what, diffs)),
       ],
     }));
-    setEditingRel(null);
+    return { argumentId };
   };
 
   /**
-   * Saves the argument dialog: premises swapped, reworded, taken out or added,
+   * Saves an argument's revision, from its card's editor: premises swapped,
+   * reworded, taken out or added,
    * the conclusion swapped or reworded, and the argument's type and explanation
    * — all one step, one log entry and one undo.
    *
    * A line written as a new statement becomes an element. A line whose wording
    * was changed revises that element, everywhere it appears (`rewordElement`).
    * If the premises and the conclusion are the same elements as before, the
-   * argument is revised in place, as `handleRelEditSave` does. If either
+   * argument is revised in place, as `handleRelationRevise` does. If either
    * changed, the argument is **replaced**: its links are withdrawn at this step
    * and marked `supersededBy` a new argument carrying the new statements. That
    * is what lets History show the argument as it was before the step and as it
@@ -113,15 +114,16 @@ export function useRelationActions({
    * @param {{ premises: Array<{ id?: string, type?: string, text: string }>,
    *   conclusion?: { id?: string, type?: string, text: string },
    *   negated: boolean, explanation: string }} form
+   * @param {RERelation} rel - Any link of the argument.
+   * @returns {{ argumentId: string }|null} The argument as it stands after: the
+   *   same one, or the one that replaced it — for the focus to follow it.
    */
-  const handleArgumentRevise = ({
-    premises,
-    conclusion,
-    negated,
-    explanation,
-  }) => {
-    const argument = argumentRelationsOf(state.relations, editingRel);
-    if (!argument) return;
+  const handleArgumentRevise = (
+    { premises, conclusion, negated, explanation },
+    rel,
+  ) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    if (!argument) return null;
     const first = argument[0];
     const step = state.round + 1;
     const byId = new Map(state.elements.map((e) => [e.id, e]));
@@ -163,12 +165,11 @@ export function useRelationActions({
     const explanationChanged = explanation !== (first.explanation ?? "");
 
     // Nothing changed, so nothing was revised (as for any other dialog).
-    if (sameArgument && !typeChanged && !explanationChanged && !reworded.size) {
-      setEditingRel(null);
-      return;
-    }
+    if (sameArgument && !typeChanged && !explanationChanged && !reworded.size)
+      return { argumentId: first.argumentId };
 
     let relations;
+    let argumentId = first.argumentId;
     if (sameArgument && !typeChanged && !explanationChanged) {
       // Only wording changed, and that lives on the elements.
       relations = (prev) => prev;
@@ -194,6 +195,7 @@ export function useRelationActions({
         );
     } else {
       const replacement = newArgumentId();
+      argumentId = replacement;
       const retired = new Set(argument);
       const origin = first.origin ? withUserEdit(first.origin) : "user";
       relations = (prev) => [
@@ -249,15 +251,14 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           step,
-          `Argument ${oldIds.join(", ")} → ${first.to} was revised by the user.`,
-          "Changes applied",
+          "Revised",
           editChanges(`Argument ${oldIds.join(", ")} → ${first.to}`, changes),
         ),
       ],
     }));
     // The links a selection may have pointed at can be gone from view now.
     if (!sameArgument) setSelectedRel(null);
-    setEditingRel(null);
+    return { argumentId };
   };
 
   /**
@@ -273,6 +274,22 @@ export function useRelationActions({
     (isArgRel &&
       candidate.argumentId === rel.argumentId &&
       ARGUMENT_RELATION_TYPES.has(candidate.type));
+
+  /**
+   * How the log names a relation: an argument by its premises, since its id
+   * means nothing to a reader, and any other by its ends and type.
+   *
+   * @param {RERelation} rel
+   */
+  const relationLabel = (rel) => {
+    const argument = argumentRelationsOf(state.relations, rel);
+    return argument
+      ? `Argument ${argument
+          .map((r) => r.from)
+          .sort(sortElementIds)
+          .join(", ")} → ${rel.to}`
+      : `${rel.from} → ${rel.to} (${rel.type})`;
+  };
 
   const handleWithdrawRelRequest = (rel) => {
     const newRound = state.round + 1;
@@ -291,16 +308,7 @@ export function useRelationActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          isArgRel
-            ? `Argument (${rel.argumentId}) withdrawn by the user.`
-            : `Relation ${rel.from} → ${rel.to} was withdrawn by the user.`,
-          "Withdrawn",
-          isArgRel
-            ? `All argument relations of ${rel.argumentId}: status → withdrawn`
-            : `${rel.from} → ${rel.to}: status → withdrawn`,
-        ),
+        makeLogEntry(newRound, "Withdrawn", `${relationLabel(rel)} withdrawn`),
       ],
     }));
     if (isArgRel ? selectedRel?.argumentId === rel.argumentId : selectedRel === rel)
@@ -332,16 +340,7 @@ export function useRelationActions({
       ),
       log: [
         ...prev.log,
-        makeLogEntry(
-          newRound,
-          isArgRel
-            ? `Argument (${rel.argumentId}) was reinstated by the user.`
-            : `Relation ${rel.from} → ${rel.to} was reinstated by the user.`,
-          "Reinstated",
-          isArgRel
-            ? `All argument relations of ${rel.argumentId}: status → active`
-            : `${rel.from} → ${rel.to}: status → active`,
-        ),
+        makeLogEntry(newRound, "Reinstated", `${relationLabel(rel)} reinstated`),
       ],
     }));
   };
@@ -376,7 +375,6 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          `Relation ${formData.from} → ${formData.to} was added by the user.`,
           "Added",
           `${formData.from} → ${formData.to} (${formData.type}) added`,
         ),
@@ -444,9 +442,6 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           newRound,
-          added.length
-            ? `Argument ${arrow} was added by the user, with ${added.map((e) => e.id).join(", ")}.`
-            : `Argument ${arrow} was added by the user.`,
           "Added",
           [
             ...(added.length ? [`${added.map((e) => e.id).join(", ")} added`] : []),
@@ -478,18 +473,15 @@ export function useRelationActions({
         ...prev.log,
         makeLogEntry(
           prev.round,
-          `${formDatas.length} relation suggestion${formDatas.length !== 1 ? "s" : ""} rejected.`,
           "Rejected",
-          formDatas.map((fd) => `${fd.from} → ${fd.to} (${fd.type})`).join("; "),
+          formDatas.map((fd) => `${fd.from} → ${fd.to} (${fd.type}) rejected`).join("; "),
         ),
       ],
     }));
   };
 
   return {
-    editingRel,
-    setEditingRel,
-    handleRelEditSave,
+    handleRelationRevise,
     handleWithdrawRelRequest,
     handleReinstateRelation,
     handleDeleteRelationsByArgId,

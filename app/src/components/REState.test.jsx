@@ -10,6 +10,8 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  act,
+  within,
 } from "@testing-library/react";
 
 import REState from "./REState.jsx";
@@ -63,6 +65,26 @@ describe("the view a visitor lands on", () => {
   it("is not the elicit panel", () => {
     open();
     expect(screen.queryByText(/Elicit Judgments/)).toBeNull();
+  });
+
+  // It opens showing arguments only, which titles the relations section
+  // "Arguments": its pill is the arguments' own, cut to fit the bar. It once
+  // stayed "Arguments" when the other became "Args", and the e2e counts,
+  // which read the short form, came up empty.
+  it("labels the section pills, arguments as Args", () => {
+    open();
+    const labels = screen
+      .getAllByRole("button", { name: /^Jump to / })
+      .map((b) => b.textContent.replace(/\s*\(\d+\)$/, ""));
+    expect(labels).toEqual([
+      "J",
+      "P",
+      "T",
+      "Args",
+      "Groups",
+      "Coherence",
+      "Log",
+    ]);
   });
 
   it("shows the text panel's search without a trip to the menu", () => {
@@ -526,5 +548,246 @@ describe("Escape", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(j1Badge().getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+// One polite live region, mounted empty from the start, says each change.
+describe("what a screen reader hears", () => {
+  const region = () => document.body.querySelector("[data-live-region]");
+  const j1Card = () =>
+    screen
+      .getAllByRole("button", { name: "Select J1" })[0]
+      .closest('[data-card="element"]');
+  const reword = (text) => {
+    fireEvent.click(j1Card().querySelector(".card-statement"));
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  };
+
+  it("is a live region there before anything is said", () => {
+    open();
+    expect(region().getAttribute("role")).toBe("status");
+    expect(region().getAttribute("aria-live")).toBe("polite");
+    expect(region().textContent).toBe("");
+  });
+
+  it("says a change made in place in the notice's words, and nothing more", () => {
+    open();
+    reword("J1, reworded.");
+    expect(region().textContent).toBe("J1 reworded");
+    // Said once: the notice itself is no live region.
+    expect(
+      document.body.querySelector("[data-undo-notice]").getAttribute("role"),
+    ).toBeNull();
+  });
+
+  it("says what Ctrl+Z took away and what redo brought back, in the same words", () => {
+    open();
+    // The notice's words, "J1: confidence set to …", are not the log entry's
+    // ("J1's confidence was changed by the user."): undo and redo say the
+    // ones the change was said in.
+    fireEvent.click(
+      within(j1Card()).getByRole("button", { name: /^Confidence of J1:/ }),
+    );
+    const preset = within(
+      screen.getByRole("group", { name: "Confidence of J1" }),
+    )
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-pressed") === "false");
+    fireEvent.click(preset);
+    const said = region().textContent;
+    expect(said).toMatch(/^J1: confidence set to /);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe(`Undone: ${said}`);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true, shiftKey: true });
+    expect(region().textContent).toBe(`Redone: ${said}`);
+  });
+
+  // Reject on a card asks for a reason, as Withhold does, and holds the
+  // element false; the notice and the screen reader say so in a word.
+  it("says an element rejected from its card, after its reason", () => {
+    open();
+    fireEvent.click(within(j1Card()).getByRole("button", { name: "Reject" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Reject J1?");
+    expect(dialog.textContent).toContain("held false");
+    fireEvent.change(within(dialog).getByRole("textbox"), {
+      target: { value: "It proves too much." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    expect(region().textContent).toBe("J1 rejected");
+    expect(
+      screen.getByRole("button", { name: "Undo: J1 rejected" }),
+    ).toBeTruthy();
+    const card = j1Card();
+    expect(card.textContent).toContain("Rejected: It proves too much.");
+    expect(within(card).getByRole("button", { name: "Accept" })).toBeTruthy();
+  });
+
+  it("says a change with no notice as its log entry, made brief", () => {
+    open();
+    // The Revise dialog's save leaves no notice: "J1 — text: … → …"
+    const reviseInDialog = (text) => {
+      fireEvent.click(within(j1Card()).getByRole("button", { name: "Revise" }));
+      const dialog = screen.getByRole("dialog");
+      fireEvent.change(dialog.querySelector("textarea"), {
+        target: { value: text },
+      });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    };
+    reviseInDialog("J1, revised.");
+    expect(region().textContent).toBe("J1 revised");
+
+    // A step undone, and another made at its number, is a different change:
+    // its undoing is not told in the words of the one before.
+    reword("J1, reworded.");
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    reviseInDialog("J1, revised again.");
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe("Undone: J1 revised");
+  });
+
+  it("says nothing when there is nothing to undo", () => {
+    open();
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(region().textContent).toBe("");
+    // Nor does the press linger to make the next change read as an undo.
+    reword("J1, reworded.");
+    expect(region().textContent).toBe("J1 reworded");
+  });
+});
+
+describe("Ctrl/⌘+F", () => {
+  const j1Badge = () => screen.getAllByRole("button", { name: "Select J1" })[0];
+  const box = (container) => container.querySelector("[data-panel-search]");
+  // jsdom lays nothing out, so every box has no rects: say which is drawn.
+  const drawn = (el, shown = true) => {
+    el.getClientRects = () => (shown ? [{}] : []);
+    return el;
+  };
+  const press = (target, init = { ctrlKey: true }) => {
+    const ev = new KeyboardEvent("keydown", {
+      key: "f",
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    act(() => {
+      target.dispatchEvent(ev);
+    });
+    return ev;
+  };
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    "goes to the search once nothing is selected (%o)",
+    (mods) => {
+      const { container } = open();
+      drawn(box(container));
+      const ev = press(document.body, mods);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(box(container));
+    },
+  );
+
+  it("is the browser's find while a card is selected, until Escape", () => {
+    const { container } = open();
+    drawn(box(container));
+    fireEvent.click(j1Badge());
+    const ev = press(document.body);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(box(container));
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(press(document.body).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(box(container));
+  });
+
+  it("is the browser's find where the search is not on screen", () => {
+    const { container } = open();
+    drawn(box(container), false);
+    expect(press(document.body).defaultPrevented).toBe(false);
+  });
+
+  it("is the browser's find from inside a field", () => {
+    const { container } = open();
+    drawn(box(container));
+    fireEvent.click(j1Badge());
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: "Select J1" })[0]
+        .closest('[data-card="element"]')
+        .querySelector(".card-statement"),
+    );
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    expect(press(field).defaultPrevented).toBe(false);
+  });
+
+  it("comes back out: ↓ to what it found, Escape to where the reader was", () => {
+    const { container } = open();
+    drawn(box(container));
+    const j1Card = j1Badge().closest("[data-card-key]");
+    act(() => j1Card.focus());
+    press(j1Card);
+    expect(document.activeElement).toBe(box(container));
+
+    // Nothing typed: Escape goes straight back to J1's card.
+    fireEvent.keyDown(box(container), { key: "Escape" });
+    expect(document.activeElement).toBe(j1Card);
+
+    press(j1Card);
+    fireEvent.change(box(container), { target: { value: "J1" } });
+    fireEvent.keyDown(box(container), { key: "ArrowDown" });
+    const first = container.querySelector("[data-card-key]");
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("leaves Ctrl+Shift+F alone", () => {
+    const { container } = open();
+    drawn(box(container));
+    expect(
+      press(document.body, { ctrlKey: true, shiftKey: true }).defaultPrevented,
+    ).toBe(false);
+  });
+});
+
+describe("the undo notice", () => {
+  const J1_TEXT = SAMPLE_STATE.elements.find((e) => e.id === "J1").text;
+  const j1Card = () =>
+    screen
+      .getAllByRole("button", { name: "Select J1" })[0]
+      .closest('[data-card="element"]');
+  const reword = (text) => {
+    fireEvent.click(j1Card().querySelector(".card-statement"));
+    const field = screen.getByRole("textbox", { name: "Reword J1" });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  };
+  const notice = () => document.body.querySelector("[data-undo-notice]");
+
+  it("follows an edit made in place, and its Undo takes the edit back", () => {
+    open();
+    reword("J1, reworded.");
+    expect(j1Card().textContent).toContain("J1, reworded.");
+    expect(notice().textContent).toContain("J1 reworded");
+    fireEvent.click(screen.getByRole("button", { name: "Undo: J1 reworded" }));
+    expect(j1Card().textContent).toContain(J1_TEXT);
+    expect(notice()).toBeNull();
+  });
+
+  it("does not follow an edit that changed nothing", () => {
+    open();
+    reword(J1_TEXT);
+    expect(notice()).toBeNull();
+  });
+
+  it("goes once the process is at another step", () => {
+    open();
+    reword("J1, reworded.");
+    expect(notice()).not.toBeNull();
+    // The header's undo, by the keyboard: the notice's step is gone.
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(notice()).toBeNull();
   });
 });

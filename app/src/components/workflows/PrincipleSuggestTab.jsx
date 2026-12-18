@@ -1,7 +1,8 @@
 /**
  * @fileoverview Principle suggestion tab — asks the backend LLM to suggest new
  * principles that would systematise existing judgments, then lets the user
- * accept, reject, or modify individual suggestions before saving.
+ * accept, withhold judgment on, reject (hold false) or modify individual
+ * suggestions before saving.
  * @module components/PrincipleSuggestTab
  */
 
@@ -16,6 +17,7 @@ import { useSuggestionWorkflow } from "../../hooks/useSuggestionWorkflow.js";
 import { useScoreBaseline } from "../../hooks/useScoreBaseline.js";
 import {
   AcceptButton,
+  WithholdButton,
   RejectButton,
   ModifyButton,
   CancelButton,
@@ -38,6 +40,7 @@ import { confidenceLabel } from "../../utils/confidenceLabel.js";
  * @param {{text: string, confidence: number, covers: string[], explanation: string}} props.suggestion
  * @param {string|null} props.draft  Current draft text when editing, null otherwise.
  * @param {Function} props.onAccept
+ * @param {Function} props.onWithhold
  * @param {Function} props.onReject
  * @param {Function} props.onModify
  * @param {Function} props.onModifyChange  Called with the new draft string.
@@ -53,6 +56,7 @@ function SuggestionCard({
   baseline,
   weights,
   onAccept,
+  onWithhold,
   onReject,
   onModify,
   onModifyChange,
@@ -115,7 +119,8 @@ function SuggestionCard({
             weights={weights}
           />
           <AcceptButton onClick={onAccept} accentColor={C.principle.accent} />
-          <RejectButton onClick={onReject} />
+          <WithholdButton onClick={onWithhold} />
+          <RejectButton onClick={onReject} element />
           {isEditing ? (
             <CancelButton onClick={onModifyCancel} />
           ) : (
@@ -174,12 +179,14 @@ function SuggestionCard({
  * @param {Object}   props
  * @param {REState}  props.state
  * @param {Function} props.onAddElement
- * @param {Function} props.onRejectElements
+ * @param {Function} props.onRejectElements    Adds suggestions held false.
+ * @param {Function} props.onWithholdElements  Adds suggestions held neither way.
  */
 export function PrincipleSuggestTab({
   state,
   onAddElement,
   onRejectElements,
+  onWithholdElements,
   autoFetch,
   workflowPhase,
   workflowNextPhase,
@@ -233,18 +240,27 @@ export function PrincipleSuggestTab({
     setSuggestions((prev) => prev.filter((s) => s !== suggestion));
   };
 
-  const reject = (suggestion) => {
-    onRejectElements([
+  /**
+   * Adds the suggestion as rejected (held false) or withheld (held neither
+   * way), through `answer`: both put it on the board, credited as an accepted
+   * one is.
+   */
+  const setAside = (answer) => (suggestion) => {
+    const wasEdited =
+      editing?.suggestion === suggestion && editing.draft !== suggestion.text;
+    answer([
       {
         type: "principle",
         text: resolvedText(suggestion),
         confidence: suggestion.confidence,
-        origin: "llm",
+        origin: llmOrigin(wasEdited, model),
       },
     ]);
     setEditing(null);
     setSuggestions((prev) => prev.filter((s) => s !== suggestion));
   };
+  const reject = setAside(onRejectElements);
+  const withhold = setAside(onWithholdElements);
 
   const nextPhaseIsEnabled = nextPhaseEnabled(workflowPhase, state);
 
@@ -299,6 +315,7 @@ export function PrincipleSuggestTab({
             baseline={baseline}
             weights={weights}
             onAccept={() => accept(s)}
+            onWithhold={() => withhold(s)}
             onReject={() => reject(s)}
             onModify={() => setEditing({ suggestion: s, draft: s.text })}
             onModifyChange={(text) =>

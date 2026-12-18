@@ -208,11 +208,12 @@ class RERelation(BaseModel):
 
 
 class RELogEntry(BaseModel):
-    """Structured record of what happened in a single RE round.
+    """One step of the process, as ``makeLogEntry`` writes it.
 
-    ``findings`` summarises observed coherence issues; ``options`` lists
-    the adjustment proposals considered; ``decision`` records what the user
-    chose; ``changes`` describes the resulting state mutations.
+    ``changes`` is the step in one line; ``findings`` only what that line
+    cannot say — empty for an ordinary edit, and a restatement of the change
+    in entries written before; ``decision`` the kind of entry. ``options`` is
+    no longer written: older files carry it empty.
     """
 
     round: int = Field(ge=1)

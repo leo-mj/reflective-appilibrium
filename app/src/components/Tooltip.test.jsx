@@ -115,6 +115,31 @@ describe("Tooltip", () => {
     expect(tip.style.transform).toBe("translateX(220px) translateX(-50%)");
   });
 
+  it("opens above a trigger with no room under it", () => {
+    // The collapsed add bar's strip sits on the bottom edge of the window, and
+    // its tooltip used to open below it, out of sight.
+    vi.useFakeTimers();
+    const { container } = render(
+      <Tooltip text="Bring the add bar back">
+        <button>▴</button>
+      </Tooltip>,
+    );
+    const btn = container.querySelector("button");
+    btn.getBoundingClientRect = () => ({
+      top: window.innerHeight - 30,
+      bottom: window.innerHeight - 4,
+      left: 200,
+      width: 40,
+    });
+
+    fireEvent.mouseOver(btn);
+    waitOutDelay();
+
+    const tip = tooltipNode("Bring the add bar back");
+    expect(tip.style.top).toBe("");
+    expect(tip.style.bottom).toBe("36px"); // up from the window's foot, 6 clear
+  });
+
   it("keeps clear of either edge of the window", () => {
     vi.useFakeTimers();
     const { container } = render(
@@ -137,6 +162,40 @@ describe("Tooltip", () => {
     // edge rather than past it.
     expect(tooltipNode("Accept").style.transform).toBe(
       `translateX(${window.innerWidth - 138}px) translateX(-50%)`,
+    );
+  });
+
+  it("opens where the pointer came to rest along a wide trigger, given atPointer", () => {
+    // The collapsed add bar's strip runs the width of the window; centred on
+    // it, the tooltip stood most of a screen from the pointer.
+    vi.useFakeTimers();
+    const { container } = render(
+      <>
+        <Tooltip text="Wide" atPointer>
+          <button>Strip</button>
+        </Tooltip>
+        <Tooltip text="Centred">
+          <button>Other</button>
+        </Tooltip>
+      </>,
+    );
+    const [wide, centred] = container.querySelectorAll("button");
+    const strip = () => ({ bottom: 100, left: 0, width: 1000 });
+    wide.getBoundingClientRect = strip;
+    centred.getBoundingClientRect = strip;
+
+    fireEvent.mouseOver(wide, { clientX: 300 });
+    fireEvent.mouseMove(wide, { clientX: 400 });
+    waitOutDelay();
+    expect(tooltipNode("Wide").style.transform).toBe(
+      "translateX(400px) translateX(-50%)",
+    );
+
+    // Without it, the middle, wherever the pointer is.
+    fireEvent.mouseOver(centred, { clientX: 300 });
+    waitOutDelay();
+    expect(tooltipNode("Centred").style.transform).toBe(
+      "translateX(500px) translateX(-50%)",
     );
   });
 

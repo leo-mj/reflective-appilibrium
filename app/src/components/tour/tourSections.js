@@ -243,8 +243,8 @@ function graphSections() {
       title: "Revising the graph",
       body: [
         byLayout(
-          "Click any node to modify it: revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
-          "Tap any node to modify it: revise the wording or withdraw it entirely. Withdrawing is not deleting — the node greys out and keeps its place in the record, and can be reinstated.",
+          "Click any node to bring up its card, where you can revise the wording, withhold judgment on it, or reject it — hold it false. Neither is deleting — the node greys out and keeps its place in the record, and can be accepted again.",
+          "Tap any node to bring up its card, where you can revise the wording, withhold judgment on it, or reject it — hold it false. Neither is deleting — the node greys out and keeps its place in the record, and can be accepted again.",
         ),
         "The principle below was added in round 2 and withdrawn in round 3, once it turned out to conflict with judgments its owner was far more sure of.",
         byLayout(
@@ -260,7 +260,7 @@ function graphSections() {
       id: "text",
       title: byLayout("The text panel", "The text view"),
       body: [
-        "Reading the contents of your position is not limited to the graph. Every element and relation with the step it was added at, its confidence, its history, and the same buttons to revise, withdraw or reinstate it can be found in the text panel.",
+        "Reading the contents of your position is not limited to the graph. Every element and relation with the step it was added at, its confidence, its history, and the same buttons to revise it or change your stance on it can be found in the text panel.",
         byLayout(
           "(On the Analyze tabs it sits beside the graph, as here. On an Assist tab, Text in the Text · Graph · Focus switch beside Undo puts it where the graph was. The tab bar is hidden while the tour is reading the graph — it comes back a few sections below.)",
           "(You reach it via ☰ → Analyze → Text, and come back the same way.)",
@@ -439,7 +439,7 @@ function chromeSections({ isSample, backendEnabled }) {
       title: "History",
       body: [
         byLayout(
-          "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or when you press Close round beside the heading.",
+          "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or when you press Close round beside Undo.",
           "Drag the slider or press Play and the position rebuilds itself one step at a time — every change is a step — each element appearing at the step it was added and greying out at the step it was withdrawn. Switched to Rounds, it moves a round at a time instead: a round closes as each iteration of the workflow ends, or with Close round in the ☰ menu.",
         ),
       ],

@@ -4,6 +4,7 @@ import {
   nextElementId,
   makeDiff,
   makeLogEntry,
+  logDetails,
   sortElementIds,
   argumentPostulateExplanation,
   linkableElements,
@@ -18,7 +19,112 @@ import {
   stateAtRound,
   reviewsOf,
   newReviewId,
+  reviseElement,
+  rewordElement,
+  revisedStatus,
+  lastRewordingRound,
 } from "./stateUtils.js";
+
+describe("a revision that replaced no wording", () => {
+  const el = {
+    id: "J1",
+    type: "judgment",
+    status: "active",
+    confidence: 1,
+    origin: "user",
+    text: "First",
+    addedRound: 1,
+  };
+  // Reworded at 2, its confidence revised at 3, reworded again at 4.
+  const reworded = reviseElement(el, { text: "Second" }, 2);
+  const confident = reviseElement(reworded, { confidence: 0.33 }, 3);
+  const again = reviseElement(confident, { text: "Third" }, 4);
+
+  it("is a revision with no previous wording of its own", () => {
+    expect(confident.status).toBe("revised");
+    expect(confident.revisedRound).toBe(3);
+    expect(confident.history.at(-1)).toEqual({ round: 3, type: "revised" });
+    expect(confident.previousText).toBe("First");
+  });
+
+  it("leaves the wording the earlier rewording replaced in force", () => {
+    expect(asOfRound(again, 3).previousText).toBe("First");
+    expect(asOfRound(again, 3).text).toBe("Second");
+    expect(textAtRound(again, 1)).toBe("First");
+    expect(textAtRound(again, 2)).toBe("Second");
+    expect(textAtRound(again, 3)).toBe("Second");
+    expect(textAtRound(again, 4)).toBe("Third");
+  });
+
+  it("does not date the previous wording", () => {
+    expect(lastRewordingRound(confident)).toBe(2);
+    expect(lastRewordingRound(again)).toBe(4);
+    expect(lastRewordingRound(again, 3)).toBe(2);
+    expect(lastRewordingRound(el)).toBeUndefined();
+  });
+});
+
+describe("revising a rejected element", () => {
+  const rejected = {
+    id: "J1",
+    type: "judgment",
+    status: "rejected",
+    confidence: 0.66,
+    origin: "user",
+    text: "First",
+    addedRound: 1,
+    reason: "Too strong",
+    history: [{ round: 2, type: "rejected", reason: "Too strong" }],
+  };
+
+  it("keeps it rejected, its reason with it, and reinstates nothing", () => {
+    // A revision refines what is denied; it takes nothing back.
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(reworded).toMatchObject({
+      status: "rejected",
+      reason: "Too strong",
+      previousText: "First",
+      revisedRound: 3,
+    });
+    expect(reworded.history.slice(1)).toEqual([
+      { round: 3, type: "revised", previousText: "First" },
+    ]);
+    const confident = reviseElement(rejected, { confidence: 0.33 }, 3);
+    expect(confident.status).toBe("rejected");
+    expect(confident.history.map((ev) => ev.type)).toEqual([
+      "rejected",
+      "revised",
+    ]);
+  });
+
+  it("folds the same way in playback", () => {
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(asOfRound(reworded, 3).status).toBe("rejected");
+    expect(asOfRound(reworded, 3).reason).toBe("Too strong");
+  });
+
+  it("is labelled by the rejection that still stands", () => {
+    const reworded = rewordElement(rejected, "Second", 3);
+    expect(statusTag(reworded)).toEqual({ type: "rejected", round: 2 });
+  });
+
+  it("leaves a withheld element to be reinstated, as before", () => {
+    const withheld = {
+      ...rejected,
+      status: "withdrawn",
+      history: [{ round: 2, type: "withdrawn" }],
+    };
+    expect(revisedStatus(withheld)).toEqual({
+      status: "revised",
+      reinstates: true,
+    });
+    const held = { ...rejected, status: "active", history: [] };
+    expect(revisedStatus(held)).toEqual({
+      status: "revised",
+      reinstates: false,
+    });
+  });
+});
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -249,6 +355,26 @@ describe("statusTag", () => {
     expect(statusTag(cycled, 6)).toEqual({ type: "withdrawn", round: 6 });
   });
 
+  it("keeps a standing rejection through a revision, not past an acceptance", () => {
+    const history = [
+      { round: 2, type: "rejected" },
+      { round: 4, type: "revised" },
+    ];
+    expect(statusTag({ status: "rejected", history })).toEqual({
+      type: "rejected",
+      round: 2,
+    });
+    const accepted = [
+      ...history,
+      { round: 5, type: "reinstated" },
+      { round: 6, type: "revised" },
+    ];
+    expect(statusTag({ status: "revised", history: accepted })).toEqual({
+      type: "revised",
+      round: 6,
+    });
+  });
+
   it("reads the legacy scalar fields", () => {
     expect(statusTag({ status: "withdrawn", withdrawnRound: 7 })).toEqual({
       type: "withdrawn",
@@ -341,6 +467,26 @@ describe("asOfRound", () => {
     };
     expect(asOfRound(el, 3).status).toBe("rejected");
     expect(asOfRound(el, 6).status).toBe("active");
+  });
+
+  // Rejected from its card, an element carries a reason as a withdrawal does,
+  // and playback shows it while the rejection stands.
+  it("shows a rejection's reason while it stands", () => {
+    const el = {
+      id: "J3",
+      text: "x",
+      status: "withdrawn",
+      reason: "unsure",
+      history: [
+        { round: 2, type: "rejected", reason: "proves too much" },
+        { round: 5, type: "withdrawn", reason: "unsure" },
+      ],
+    };
+    expect(asOfRound(el, 3)).toMatchObject({
+      status: "rejected",
+      reason: "proves too much",
+    });
+    expect(asOfRound(el, 5)).toBe(el);
   });
 });
 
@@ -509,20 +655,18 @@ describe("makeDiff", () => {
 // ─── makeLogEntry ─────────────────────────────────────────────────────────────
 
 describe("makeLogEntry", () => {
-  it("returns a log entry with the given fields", () => {
-    const entry = makeLogEntry(3, "findings text", "Added", "Added J4");
+  it("returns a log entry with the given fields, and no options", () => {
+    const entry = makeLogEntry(3, "Merged", "J4 added", "Fused J2 with J9.");
     expect(entry).toEqual({
       round: 3,
-      findings: "findings text",
-      options: "",
-      decision: "Added",
-      changes: "Added J4",
+      findings: "Fused J2 with J9.",
+      decision: "Merged",
+      changes: "J4 added",
     });
   });
 
-  it("always sets options to empty string", () => {
-    const entry = makeLogEntry(1, "", "x", "y");
-    expect(entry.options).toBe("");
+  it("writes no findings for an ordinary edit", () => {
+    expect(makeLogEntry(1, "Added", "J1 added").findings).toBe("");
   });
 });
 
@@ -602,5 +746,28 @@ describe("newReviewId", () => {
 
   it("is prefixed so it cannot be mistaken for an element or argument id", () => {
     expect(newReviewId()).toMatch(/^rev-/);
+  });
+});
+
+describe("logDetails", () => {
+  it("gives the findings of an import, a merge or a simulation", () => {
+    for (const decision of [
+      "Imported",
+      "Merged",
+      "Merged elements",
+      "Applied rethon equilibrium",
+    ])
+      expect(logDetails(makeLogEntry(1, decision, "c", " Said more. "))).toBe(
+        "Said more.",
+      );
+  });
+
+  it("gives nothing for an entry whose findings restate its change", () => {
+    // As every entry from before findings were kept for what the change does
+    // not say.
+    const old = { round: 1, findings: "J1 was added by the user.", decision: "Added", changes: "J1 added" };
+    expect(logDetails(old)).toBeNull();
+    expect(logDetails(makeLogEntry(1, "Added", "J1 added"))).toBeNull();
+    expect(logDetails(makeLogEntry(1, "Merged", "c"))).toBeNull();
   });
 });

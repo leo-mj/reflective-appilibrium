@@ -29,7 +29,7 @@
 import { C } from "../../constants/colors.js";
 import { BACKEND_ENABLED } from "../../config.js";
 import { useBackendCapabilities } from "../../hooks/useBackendCapabilities.js";
-import { btn } from "./appHeaderStyles.js";
+import { btn, centredDialog } from "./appHeaderStyles.js";
 import { useDialog } from "../../hooks/useDialog.js";
 
 const BROWSER =
@@ -54,7 +54,8 @@ function privacySections({ backend, capabilities }) {
   if (!capabilities.loaded) {
     kept = "Checking what this server keeps…";
   } else if (!capabilities.reachable) {
-    kept = "The server could not be reached, so what it keeps could not be checked.";
+    kept =
+      "The server could not be reached, so what it keeps could not be checked.";
   } else {
     kept =
       "Nothing on disk. " +
@@ -105,10 +106,7 @@ export function PrivacyModal({ open, onClose, returnFocusTo }) {
         {...dialogProps}
         aria-labelledby="privacy-title"
         style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
+          ...centredDialog,
           zIndex: 200,
           background: C.panel,
           border: `1px solid ${C.border}`,
@@ -145,12 +143,16 @@ export function PrivacyModal({ open, onClose, returnFocusTo }) {
             >
               {heading}
             </h3>
-            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: C.dim }}>
+            <p
+              style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: C.dim }}
+            >
               {text}
             </p>
           </section>
         ))}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+        <div
+          style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}
+        >
           <button onClick={onClose} style={{ ...btn(false), color: C.dim }}>
             Done
           </button>
