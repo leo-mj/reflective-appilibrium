@@ -448,7 +448,10 @@ because the incoming log's prose names ids that no longer exist.
 Elements of the same type and wording (whitespace aside) are **fused**: the current
 copy is kept untouched, incoming relations are re-pointed at it, and each pair is
 named in the log. Relations and arguments that fusing turns into duplicates or
-loops are dropped. Incoming groups are renumbered, and lose any member the current
+loops are dropped; two premises fused into one element are one premise, the
+argument retyped for how many are left (`collapsePremises`, which
+`mergeElementPair` shares). Links a revision replaced (`supersededBy`) are
+not brought in, being the incoming process's record rather than its position. Incoming groups are renumbered, and lose any member the current
 process has already grouped. Questionnaire sessions cannot be merged on either side.
 
 **Which process an element came from** stays visible afterwards: `state.processes`

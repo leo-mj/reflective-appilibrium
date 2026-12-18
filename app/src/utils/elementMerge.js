@@ -17,10 +17,13 @@
  */
 
 import { removeFromGroups } from "./groupUtils.js";
-import { argumentSignature, byArgument, processesOf } from "./mergeStates.js";
 import {
-  ARGUMENT_RELATION_TYPES,
-  argumentRelationType,
+  argumentSignature,
+  byArgument,
+  collapsePremises,
+  processesOf,
+} from "./mergeStates.js";
+import {
   historyOf,
   makeLogEntry,
   revisedStatus,
@@ -191,17 +194,7 @@ export function mergeElementPair(state, { keepId, removeId, text, confidence, re
       continue;
     }
     // Two premises that are now one element are one premise.
-    const premises = mapped.filter(
-      (r, i) => mapped.findIndex((s) => s.from === r.from) === i,
-    );
-    const isArgument =
-      !key.startsWith("solo-") && ARGUMENT_RELATION_TYPES.has(premises[0].type);
-    const retyped = isArgument
-      ? premises.map((r) => ({
-          ...r,
-          type: argumentRelationType(premises.length, r.type.includes("precludes")),
-        }))
-      : premises;
+    const retyped = collapsePremises(key, mapped);
     const sig = argumentSignature(retyped);
     if (seen.has(sig)) {
       dropped += rels.length;
