@@ -1,5 +1,5 @@
 import { C } from "../../constants/colors.js";
-import { defaultPickerIds, heldDuplicateOf } from "../../utils/stateUtils.js";
+import { defaultPickerIds } from "../../utils/stateUtils.js";
 
 export const SELECT_STYLE = {
   background: C.bg,
@@ -292,22 +292,18 @@ const TOO_FEW = "Add two elements first";
  * empty picker shows what is missing. Two empty ends used to read as the same
  * end, so a form opened before the board had two elements said "From ≠ To".
  *
- * @param {{from: string, to: string, type?: string}} form
+ * The same relation may be added again: one statement can support another in
+ * more than one way, each with its own explanation.
+ *
+ * @param {{from: string, to: string}} form
  * @param {number} elementCount - How many elements the pickers offer.
- * @param {RERelation[]} [relations] - Those held, so a repeat is refused.
  * @returns {{valid: boolean, complaint: string|null}}
  */
-export function checkRelation(
-  { from, to, type },
-  elementCount,
-  relations = [],
-) {
-  if (elementCount < 2) return { valid: false, complaint: TOO_FEW };
-  if (!from || !to) return { valid: false, complaint: null };
-  if (from === to) return { valid: false, complaint: "From ≠ To" };
-  if (heldDuplicateOf(relations, { from, to, type }))
-    return { valid: false, complaint: "Already held" };
-  return { valid: true, complaint: null };
+export function checkRelation({ from, to }, elementCount) {
+  const valid = !!from && !!to && from !== to;
+  if (elementCount < 2) return { valid, complaint: TOO_FEW };
+  if (!from || !to) return { valid, complaint: null };
+  return { valid, complaint: from === to ? "From ≠ To" : null };
 }
 
 /**

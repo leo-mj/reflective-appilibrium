@@ -952,7 +952,6 @@ export default function REState({
       {isWide && showAddBar && (
         <AddBar
           elements={linkableElements(state.elements)}
-          relations={state.relations}
           onAddElement={handleAddElement}
           onAddRelation={handleAddRelation}
           onAddNewArgument={handleAddNewArgument}

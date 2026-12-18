@@ -97,11 +97,7 @@ for withheld elements only.
 
 ### Relation types
 
-Two families, both directional, and a pair of elements may carry several at once
-— though not the same one twice: adding a relation already held (same ends, same
-type, neither withdrawn nor rejected) is refused, by the add bar's "Already held"
-and by `handleAddRelation` itself (`heldDuplicateOf` in `utils/stateUtils.js`).
-Joint steps are exempt, being premises of an argument.
+Two families, both directional, and a pair of elements may carry several at once.
 
 **Dialectical** — reasons for and against, offered by the two-endpoint pickers.
 

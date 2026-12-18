@@ -14,7 +14,6 @@ import {
   RELATION_EDIT_FIELDS,
   argumentRelationType,
   argumentRelationsOf,
-  heldDuplicateOf,
   newArgumentId,
   nextElementId,
   rewordElement,
@@ -370,9 +369,6 @@ export function useRelationActions({
   };
 
   const handleAddRelation = (formData, { select = true, pinRecent = false } = {}) => {
-    // A relation already held is not added again: the add bar says so before
-    // this is reached, and an accepted suggestion repeating one changes nothing.
-    if (heldDuplicateOf(state.relations, formData)) return;
     const newRound = state.round + 1;
     // Manual add UIs (graph modals, TextTab bar, workflow panels) don't expose
     // an Origin field, so default to "user"; LLM-driven callers (RelationSuggestTab,

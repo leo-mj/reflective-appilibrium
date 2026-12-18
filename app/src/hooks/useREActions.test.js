@@ -292,7 +292,7 @@ describe("handleAddRelation", () => {
   it("leaves a dialectical type ungrouped", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "undermines", explanation: "" });
+      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "" });
     });
     expect(result.current.state.relations.at(-1).argumentId).toBeUndefined();
   });
@@ -314,7 +314,7 @@ describe("handleAddRelation", () => {
     act(() => result.current.handleSelectNode("J1"));
     act(() => {
       result.current.handleAddRelation(
-        { from: "J1", to: "P1", type: "undermines", explanation: "" },
+        { from: "J1", to: "P1", type: "supports", explanation: "" },
         { select: false, pinRecent: true },
       );
     });
@@ -339,7 +339,7 @@ describe("handleAddRelation", () => {
   it("increments state.round and appends a log entry", () => {
     const { result } = renderHook(() => useREActions(baseState()));
     act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "undermines", explanation: "" });
+      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "" });
     });
     expect(result.current.state.round).toBe(2);
     expect(result.current.state.log).toHaveLength(1);
@@ -351,9 +351,9 @@ describe("handleAddRelation", () => {
     act(() => result.current.handleSelectNode("J1"));
     expect(result.current.selected).toBe("J1");
     act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "undermines", explanation: "" });
+      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "" });
     });
-    expect(result.current.recentlyAddedRel).toMatchObject({ from: "J1", to: "P1", type: "undermines", addedRound: 2 });
+    expect(result.current.recentlyAddedRel).toMatchObject({ from: "J1", to: "P1", type: "supports", addedRound: 2 });
     expect(result.current.selected).toBeNull();
   });
 
@@ -365,7 +365,7 @@ describe("handleAddRelation", () => {
     });
     expect(result.current.recentlyAdded).toBe("J2");
     act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "undermines", explanation: "" });
+      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "" });
     });
     expect(result.current.recentlyAdded).toBeNull();
   });
@@ -386,27 +386,6 @@ describe("handleAddRelation", () => {
       );
     });
     expect(result.current.recentlyAddedRel).toBe(firstRel);
-  });
-
-  // A copy of a held relation was a step, a second edge and "Covers: J1, J1"
-  // in the export (audit L5).
-  it("adds nothing when the same relation is already held", () => {
-    const { result } = renderHook(() => useREActions(baseState()));
-    act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "Again" });
-    });
-    expect(result.current.state.relations).toHaveLength(1);
-    expect(result.current.state.round).toBe(1);
-    expect(result.current.state.log).toHaveLength(0);
-  });
-
-  it("adds it again once the held one is withdrawn", () => {
-    const withdrawn = makeRel({ status: "withdrawn", history: [{ round: 1, type: "withdrawn" }] });
-    const { result } = renderHook(() => useREActions(baseState({ relations: [withdrawn] })));
-    act(() => {
-      result.current.handleAddRelation({ from: "J1", to: "P1", type: "supports", explanation: "" });
-    });
-    expect(result.current.state.relations).toHaveLength(2);
   });
 });
 

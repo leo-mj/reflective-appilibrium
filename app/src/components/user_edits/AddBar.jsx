@@ -52,8 +52,6 @@ import { CollapsedAddBar } from "./CollapsedAddBar.jsx";
  * @param {Object}      props
  * @param {REElement[]} props.elements   - Elements that may be referenced; see linkableElements.
  * @param {function}    props.onAddElement
- * @param {RERelation[]} [props.relations] - Those held, so the relation tab
- *   refuses one already there.
  * @param {function}    props.onAddRelation
  * @param {function}    [props.onAddNewArgument] - Adds an argument whose
  *   premises and conclusion are written out here, elements and relations as
@@ -77,7 +75,6 @@ import { CollapsedAddBar } from "./CollapsedAddBar.jsx";
  */
 export function AddBar({
   elements,
-  relations = [],
   onAddElement,
   onAddRelation,
   onAddNewArgument,
@@ -121,7 +118,6 @@ export function AddBar({
   const [showMeta, setShowMeta] = useState(false);
   const forms = useAddBarForms({
     elements,
-    relations,
     selected,
     ctrlChain,
     preset,
