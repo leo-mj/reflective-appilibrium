@@ -7,6 +7,7 @@
  */
 
 import { C } from "../../constants/colors.js";
+import { logDetails } from "../../utils/stateUtils.js";
 
 /**
  * Absolutely-positioned overlay showing all log entries up to `snappedRound`.
@@ -77,6 +78,11 @@ export function LogOverlay({ sortedLog, snappedRound, logRef, currentLogRef }) {
               Step {entry.round}:
             </span>{" "}
             {entry.changes}
+            {logDetails(entry) && (
+              <div style={{ fontStyle: "italic", marginTop: 2 }}>
+                {logDetails(entry)}
+              </div>
+            )}
           </div>
         );
       })}

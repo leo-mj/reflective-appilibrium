@@ -354,6 +354,31 @@ export function makeLogEntry(round, findings, decision, changes) {
   return { round, findings, options: "", decision, changes };
 }
 
+/**
+ * The entries whose `findings` say what their `changes` do not, by their
+ * `decision`: an Argdown import (what it left out and how it read the map), a
+ * process merge (what was fused and dropped), a merge of two elements (which
+ * and why) and an applied simulation (the run, enough to repeat it). Every
+ * other entry's findings restate its change as a sentence, and are not shown.
+ */
+const DETAILED_DECISIONS = new Set([
+  "Imported",
+  "Merged",
+  "Merged elements",
+  "Applied rethon equilibrium",
+]);
+
+/**
+ * What a log entry records beyond its change, to show under it — or null.
+ *
+ * @param {{ decision?: string, findings?: string }} entry
+ * @returns {string|null}
+ */
+export function logDetails(entry) {
+  const findings = entry.findings?.trim();
+  return findings && DETAILED_DECISIONS.has(entry.decision) ? findings : null;
+}
+
 /** @import { REState } from '../types.js' */
 
 /**

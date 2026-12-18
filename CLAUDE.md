@@ -616,6 +616,14 @@ naming the original type is for a human reader; the parser drops comments.
 }
 ```
 
+A log entry's `changes` is what the reader sees of it; its `findings` is shown
+under it — in the text panel's Log, History's log box and the export — only
+for the four kinds that record more than their change: an Argdown import, a
+process merge, a merge of two elements and an applied simulation
+(`logDetails` in `utils/stateUtils.js`). Every other entry's findings restate
+its change as a sentence; the screen-reader announcer and the prompts still
+read them.
+
 `origin` records who introduced an item: `"user"`, a model name, or a model name
 plus `"+user"` when the user edited an LLM suggestion. `utils/stateUtils.js` has the
 helpers (`llmOrigin`, `withUserEdit`) — don't parse it by hand.

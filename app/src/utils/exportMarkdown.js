@@ -22,6 +22,7 @@ import {
   reviewsOf,
   roundOfStep,
   currentRound,
+  logDetails,
 } from "./stateUtils.js";
 import { groupsOf } from "./groupUtils.js";
 import { generateGraphSVG, svgToDataUrl } from "./generateSVG.js";
@@ -316,6 +317,8 @@ function logSection(state) {
         heading = round;
       }
       lines.push(`\n**Step ${l.round}.** ${esc(l.changes)}`);
+      const details = logDetails(l);
+      if (details) lines.push(`\n*${esc(details)}*`);
     });
   return lines.join("\n");
 }

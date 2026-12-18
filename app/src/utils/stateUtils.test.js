@@ -4,6 +4,7 @@ import {
   nextElementId,
   makeDiff,
   makeLogEntry,
+  logDetails,
   sortElementIds,
   argumentPostulateExplanation,
   linkableElements,
@@ -747,5 +748,24 @@ describe("newReviewId", () => {
 
   it("is prefixed so it cannot be mistaken for an element or argument id", () => {
     expect(newReviewId()).toMatch(/^rev-/);
+  });
+});
+
+describe("logDetails", () => {
+  it("gives the findings of an import, a merge or a simulation", () => {
+    for (const decision of [
+      "Imported",
+      "Merged",
+      "Merged elements",
+      "Applied rethon equilibrium",
+    ])
+      expect(logDetails(makeLogEntry(1, " Said more. ", decision, "c"))).toBe(
+        "Said more.",
+      );
+  });
+
+  it("gives nothing for an entry whose findings restate its change", () => {
+    expect(logDetails(makeLogEntry(1, "J1 was added by the user.", "Added", "J1 added"))).toBeNull();
+    expect(logDetails(makeLogEntry(1, "", "Merged", "c"))).toBeNull();
   });
 });
