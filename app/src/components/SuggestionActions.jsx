@@ -353,6 +353,8 @@ export function NeedsKeyNotice() {
  * now, about the position on screen. So under `SampleSuggestionsContext` the
  * banner says they were written for this demo, and not from what the reader
  * has — in both builds, since the demo build has no other notice in the panel.
+ * A pre-set list no model wrote — the Merge tab's pairs, written by hand or
+ * found by shared words — names none and says so: it is not AI-generated.
  *
  * @param {Object} props
  * @param {string} [props.model]  Model name/id that generated the content.
@@ -380,7 +382,9 @@ export function AiDisclosureBanner({
       {sample ? (
         <>
           <span style={{ fontWeight: "bold", color: C.text }}>
-            Pre-set: written by {who} for this demo.
+            {model
+              ? `Pre-set: written by ${model} for this demo.`
+              : "Pre-set for this demo, not suggested by a model."}
           </span>{" "}
           {note}
         </>

@@ -22,7 +22,10 @@ they say what they are**, in both builds: the AI notice reads "Pre-set:
 written by <model> for this demo" and the tab
 header "pre-set (<model>)" (`AiDisclosureBanner`, `SuggestionToolbar`, both
 reading `SampleSuggestionsContext`). The model named did write them, so an
-accepted one keeps it as its `origin`. **The Arguments tab's samples have more
+accepted one keeps it as its `origin`. **The Merge tab's pairs name no
+model**, none having written them — the fixture is by hand and the fallback is
+word overlap — so its notice reads "Pre-set for this demo, not suggested by a
+model" and its header names nothing. **The Arguments tab's samples have more
 than one author**: `claude-fable-5` wrote them, `claude-opus-5-5` made four
 bridges more precise and wrote the two that fail the checker. So the response
 carries `argument_models`, parallel to the arguments, and each accepted

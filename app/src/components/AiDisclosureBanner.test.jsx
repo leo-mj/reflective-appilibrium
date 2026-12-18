@@ -41,6 +41,14 @@ describe("recorded suggestions", () => {
     ).toBeTruthy();
   });
 
+  it("name no model, and do not claim one, where none wrote them", () => {
+    withSamples(true, <AiDisclosureBanner model={null} />);
+    expect(
+      screen.getByText(/Pre-set for this demo, not suggested by a model\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/written by|AI-generated|an LLM/)).toBeNull();
+  });
+
   it("are marked pre-set beside the model's name in the header", () => {
     withSamples(true, toolbar);
     expect(screen.getByText(/· pre-set \(claude-fable-5\)/)).toBeTruthy();
