@@ -361,12 +361,17 @@ export function Graph({
     });
   }, [simStep]);
 
+  // The opening fit and the tour's whole-graph sections keep to this floor, so
+  // neither shrinks the ids below legible on a phone. The fit button does not:
+  // it frames everything, having been asked to.
+  const wholeFitMinZoom = isWide ? undefined : NARROW_FIT_MIN_ZOOM;
+
   useAutoFit({
     positions,
     dims,
     resetView,
     enabled: ready,
-    minZoom: isWide ? undefined : NARROW_FIT_MIN_ZOOM,
+    minZoom: wholeFitMinZoom,
   });
 
   const focusKey = focus?.key;
@@ -461,8 +466,10 @@ export function Graph({
       focus.ids ?? null,
       dims,
       // A named set is framed as tightly as this canvas can stand; the whole
-      // graph takes fitView's own defaults.
-      focus.ids ? focusFraming(dims) : { padding: 96, maxZoom: 1 },
+      // graph is framed as it opened, legible on a phone.
+      focus.ids
+        ? focusFraming(dims)
+        : { padding: 96, maxZoom: 1, minZoom: wholeFitMinZoom },
     );
     if (view) resetView(view.pan, view.zoom);
     // eslint-disable-next-line react-hooks/exhaustive-deps

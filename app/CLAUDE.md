@@ -748,7 +748,9 @@ them. Every target is 44px or more, and the ☰ button is 44px square.
 **The graph at phone width.** The opening fit, on the Graph and History tabs,
 stops at `NARROW_FIT_MIN_ZOOM` (`utils/graphHelpers.js`), where the smallest id
 is drawn at 10px — fitted whole, the sample's were 6–7px — and the rest is
-panned to; the fit button still frames everything, having been asked to. The
+panned to. The tour's sections that frame the whole graph keep the same floor
+(`e2e/tour.spec.js` checks the last one); the fit button still frames
+everything, having been asked to. The
 legend folds behind one button (`Legend`'s `collapsible`), which counts what
 the legend is hiding, since a folded filter still filters.
 

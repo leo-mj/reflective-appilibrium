@@ -382,6 +382,25 @@ export async function labelInks(page) {
 }
 
 /**
+ * The smallest node id on screen, in pixels: each id's font size times the
+ * zoom its canvas is drawn at.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<number>}
+ */
+export function smallestId(page) {
+  return page.$$eval("svg text", (texts) =>
+    Math.min(
+      ...texts
+        .filter((t) => /^[JPT]\d+$/.test(t.textContent))
+        .map(
+          (t) => parseFloat(t.getAttribute("font-size")) * t.getScreenCTM().a,
+        ),
+    ),
+  );
+}
+
+/**
  * Switch a menu toggle and wait for the document to reflect it.
  *
  * The mode lives on `<html>` — `data-theme` for the theme, `data-contrast` for
