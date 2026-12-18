@@ -78,6 +78,36 @@ describe("tensions", () => {
 // ─── What counts as held ──────────────────────────────────────────────────────
 
 describe("elements no longer held", () => {
+  // P1 and J1 jointly preclude J2, so P1's own link read alone said P1
+  // precludes J2 once J1 was given up: a tension nobody had drawn (audit L9).
+  it.each(["withdrawn", "rejected", "possible"])(
+    "drops a joint preclusion one of whose premises is %s",
+    (status) => {
+      const { tensions } = computeCoherence(
+        [el("P1"), el("J1", { status }), el("J2")],
+        [
+          rel("P1", "J2", "jointly_precludes", { argumentId: "a" }),
+          rel("J1", "J2", "jointly_precludes", { argumentId: "a" }),
+        ],
+      );
+      expect(tensions).toEqual([]);
+    },
+  );
+
+  it("keeps a joint preclusion whose premises are all held", () => {
+    const { tensions } = computeCoherence(
+      [el("P1"), el("J1"), el("J2")],
+      [
+        rel("P1", "J2", "jointly_precludes", { argumentId: "a" }),
+        rel("J1", "J2", "jointly_precludes", { argumentId: "a" }),
+      ],
+    );
+    expect(tensions).toEqual([
+      "P1 jointly precludes J2",
+      "J1 jointly precludes J2",
+    ]);
+  });
+
   it.each(["withdrawn", "rejected", "possible"])(
     "drops a conflict with a %s element",
     (status) => {

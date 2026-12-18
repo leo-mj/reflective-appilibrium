@@ -152,9 +152,11 @@ export function coherenceFindings(
     (r) => heldIds.has(r.from) && isRejected(r.to),
   );
 
-  // A joint argument entails its conclusion only with every premise held.
+  // A joint argument entails or precludes its conclusion only with every
+  // premise held: with one withdrawn or rejected, the others alone say nothing
+  // about it, and a link of theirs read alone would be a tension never drawn.
   const premisesHeld = (r) =>
-    r.type !== "jointly_entails" ||
+    (r.type !== "jointly_entails" && r.type !== "jointly_precludes") ||
     !r.argumentId ||
     standing.every(
       (o) =>
@@ -172,7 +174,7 @@ export function coherenceFindings(
     tensions.push({ text, relation: r });
   };
   for (const r of liveRelations) {
-    if (TENSION_TYPES.has(r.type))
+    if (TENSION_TYPES.has(r.type) && premisesHeld(r))
       addTension(r, `${r.from} ${label(r.type)} ${r.to}`);
   }
   // A held reason for what is held false: an inconsistency where it entails,
