@@ -59,6 +59,7 @@ const ELEMENT_DEFAULTS = {
 /**
  * @param {Object}      args
  * @param {REElement[]} args.elements
+ * @param {RERelation[]} [args.relations]
  * @param {string|null} [args.selected]
  * @param {string[]|null} [args.ctrlChain]
  * @param {Object|null} args.preset
@@ -72,6 +73,7 @@ const ELEMENT_DEFAULTS = {
  */
 export function useAddBarForms({
   elements,
+  relations = [],
   selected,
   ctrlChain,
   preset,
@@ -271,7 +273,7 @@ export function useAddBarForms({
       reset: () => setElementForm(ELEMENT_DEFAULTS),
     },
     relation: {
-      check: checkRelation(relationForm, ids.length),
+      check: checkRelation(relationForm, ids.length, relations),
       text: relationForm.explanation,
       setText: (v) => setRel("explanation", v),
       placeholder: "Explanation (optional)…",

@@ -67,6 +67,35 @@ describe("checkRelation", () => {
       complaint: "Add two elements first",
     });
   });
+  // Two ends not yet picked are equal, and were complained about as a loop
+  // (audit U3). The empty picker says what is missing, as in the argument tab.
+  it("says nothing about an end not yet picked", () => {
+    expect(checkRelation({ from: "", to: "" }, 3)).toEqual({
+      valid: false,
+      complaint: null,
+    });
+    expect(checkRelation({ from: "J1", to: "" }, 3).complaint).toBeNull();
+  });
+
+  it("refuses a relation already held, and says so", () => {
+    const held = [{ from: "J1", to: "P1", type: "supports" }];
+    expect(
+      checkRelation({ from: "J1", to: "P1", type: "supports" }, 2, held),
+    ).toEqual({ valid: false, complaint: "Already held" });
+    // Another type, or the other way round, is another relation.
+    expect(
+      checkRelation({ from: "J1", to: "P1", type: "conflicts" }, 2, held).valid,
+    ).toBe(true);
+    expect(
+      checkRelation({ from: "P1", to: "J1", type: "supports" }, 2, held).valid,
+    ).toBe(true);
+    // A withdrawn one is not held.
+    const withdrawn = [{ ...held[0], status: "withdrawn" }];
+    expect(
+      checkRelation({ from: "J1", to: "P1", type: "supports" }, 2, withdrawn)
+        .valid,
+    ).toBe(true);
+  });
 });
 
 describe("checkPickedArgument", () => {

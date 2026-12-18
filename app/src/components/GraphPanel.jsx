@@ -309,6 +309,7 @@ export function GraphPanel({
           {!isWide && ASSIST_TABS.includes(tab) && (
             <MobileAddButton
               elements={linkableElements(state.elements)}
+              relations={state.relations}
               onAddElement={onAddElement}
               onAddRelation={onAddRelation}
               onAddNewArgument={onAddNewArgument}

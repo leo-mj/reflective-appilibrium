@@ -642,6 +642,7 @@ export function TextTab({
             onAddRelation={onAddRelation}
             onAddNewArgument={onAddNewArgument}
             elements={linkableElements(state.elements)}
+            relations={state.relations}
             hideNonEntailsRels={hideNonEntailsRels}
           />
         )}

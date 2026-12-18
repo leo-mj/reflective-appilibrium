@@ -631,6 +631,32 @@ export function isSupersededAt(rel, step) {
 }
 
 /**
+ * The relation already held that adding `from → to` of `type` would repeat, or
+ * null: same ends, same type, and held — neither withdrawn nor rejected, which
+ * a superseded link always is. A second copy was a step, a second edge and a
+ * second log entry that said nothing new. Joint steps are left out: each is one
+ * premise of an argument, and the other premises make it a different link.
+ *
+ * @param {RERelation[]} relations
+ * @param {{from: string, to: string, type: string}} link
+ * @returns {RERelation|null}
+ */
+export function heldDuplicateOf(relations, { from, to, type }) {
+  if (type === "jointly_entails" || type === "jointly_precludes") return null;
+  return (
+    relations.find(
+      (r) =>
+        r.from === from &&
+        r.to === to &&
+        r.type === type &&
+        r.status !== "withdrawn" &&
+        r.status !== "rejected" &&
+        !isWithdrawnNow(r),
+    ) ?? null
+  );
+}
+
+/**
  * The state as it stands now, without the premise links revisions replaced.
  * Returns `state` itself when there are none, so memoised readers keep theirs.
  *

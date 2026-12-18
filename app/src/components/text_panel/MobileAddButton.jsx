@@ -26,6 +26,7 @@ import { AddBar } from "../user_edits/AddBar.jsx";
 /**
  * @param {Object}      props
  * @param {REElement[]} props.elements - Elements that may be referenced; see linkableElements.
+ * @param {RERelation[]} [props.relations] - Those held, so a repeat is refused.
  * @param {function}    props.onAddElement
  * @param {function}    props.onAddRelation
  * @param {function}    [props.onAddNewArgument]
@@ -36,6 +37,7 @@ import { AddBar } from "../user_edits/AddBar.jsx";
  */
 export function MobileAddButton({
   elements,
+  relations,
   onAddElement,
   onAddRelation,
   onAddNewArgument,
@@ -141,6 +143,7 @@ export function MobileAddButton({
               <AddBar
                 roomy
                 elements={elements}
+                relations={relations}
                 onAddElement={onAddElement}
                 onAddRelation={onAddRelation}
                 onAddNewArgument={onAddNewArgument}
